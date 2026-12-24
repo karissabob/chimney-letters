@@ -176,30 +176,32 @@ void main(){vec2 p=w2(uv);if(sol(p)){o=vec4(0);return;}
  float ox=1.-s.a,b=min(s.g,(1.05+1.5*s.g)*1.25*smoothstep(.02,.55,ox)*dt);      // no oxygen, no burning
  s.g-=b;s.r+=b*1.5;s.a+=b*.9;s.b+=b*(.22+1.6*(1.-ox)*(1.-ox));
  s.r-=dt*((s.g>.01?.5:1.5)*s.r+2.2*s.r*s.r*s.r*s.r);s.b*=1.-.5*dt;
- float src=0.;
- for(int i=0;i<${ML};i++){if(float(i)>=uNL)break;if(uM[i].w<=.003)continue;vec2 q=lg(i,p);float hl=uL[i].w,fi=uN[i].z+uSeed;if(abs(q.x)>hl+.12||abs(q.y)>.18)continue;
+ // gas can cross a whole tongue of flame in one step, so it picks up fuel all along its path and not only where it ends up
+ float src=0.;vec2 mv=texture(uV,uv).xy*dt;int nh=int(clamp(ceil(length(mv)/.011),1.,4.));
+ for(int j=0;j<nh;j++){vec2 ph=p-mv*float(j)/float(nh);
+ for(int i=0;i<${ML};i++){if(float(i)>=uNL)break;if(uM[i].w<=.003)continue;vec2 q=lg(i,ph);float hl=uL[i].w,fi=uN[i].z+uSeed;if(abs(q.x)>hl+.12||abs(q.y)>.18)continue;
   vec4 w=wd(i,q.x/(2.*hl)+.5);vec2 c=vec2(q.x-clamp(q.x,-hl*.95,hl*.95),q.y);float d=length(c)-w.r;
   float n=ns(vec2(q.x*13.+fi*7.3,t*1.4+fi*3.1))*.6+ns(vec2(q.x*34.-t*.6,t*3.6+fi))*.4;
   float lobe=n*pow(min(w.b,1.),.3)-uCut;                                // tongues with rounded roots
   float streak=.40+.85*ns(vec2(q.x*72.+fi*5.,t*7.))*ns(vec2(q.x*23.-fi,t*3.+9.))*1.6;
   float pw=max(w.b/1.3,1.);                                                // paper gives off far more gas from the same surface, so its flame stands further off
-   src=max(src,min(pow(pw,.12),1.3)*smoothstep(0.,.22,lobe-abs(d-.004)*9./min(pow(pw,.35),2.))*smoothstep(-.5,.6,(rt(uL[i].z)*c).y/max(w.r,.01))*min(streak,1.15));}
- src*=uF;
- src=max(src,uLet*texture(uSrc,uv).r*(.55+.6*ns(vec2(p.x*46.,p.y*46.-t*4.))));
- if(uMt.z>0.){vec2 m=(p-uMt.xy-vec2(0,.006))*vec2(1.,.62);src=max(src,uMt.z*smoothstep(.0115,.003,length(m)));}
+   src=max(src,min(pow(pw,.12),1.3)*smoothstep(0.,.22,lobe-abs(d-.004)*9./min(pow(pw,.35),2.))*smoothstep(-.5,.6,(rt(uL[i].z)*c).y/max(w.r,.01))*min(streak,1.15)*uF);}
+ src=max(src,uLet*texture(uSrc,u2(ph)).r*(.55+.6*ns(vec2(ph.x*46.,ph.y*46.-t*4.))));
+ if(uMt.z>0.){vec2 m=(ph-uMt.xy-vec2(0,.006))*vec2(1.,.62);src=max(src,uMt.z*smoothstep(.0115,.003,length(m)));}}
  s.g=max(s.g,src);s.r=max(s.r,min(src*1.3,.5));o=clamp(s,0.,3.);}`);
 // Above the throat the gas simply moves at the speed the chimney gives it. Setting that all the way down the flue, not only at the top, means the
 // pull arrives at the fire at full strength instead of fading on the way.
 const FLUE=`uniform float uVf;vec2 draw(vec2 v,vec2 p){return mix(v,vec2(0.,uVf*.1125/fw(p.y)),smoothstep(.98,1.12,p.y));}
 `;
 P.curl=prog(HEAD+`uniform sampler2D uV;uniform vec2 px;void main(){float a=texture(uV,uv+vec2(px.x,0)).y-texture(uV,uv-vec2(px.x,0)).y,b=texture(uV,uv+vec2(0,px.y)).x-texture(uV,uv-vec2(0,px.y)).x;o=vec4((a-b)/(2.*px.x*D.x),0,0,1);}`);
-P.force=prog(HEAD+FLUE+`uniform sampler2D uV,uS,uC,uO;uniform vec2 px;uniform float dt,t;uniform vec4 uPoke;
+P.force=prog(HEAD+FLUE+`uniform sampler2D uV,uS,uC,uO;uniform vec2 px;uniform float dt,t;uniform vec4 uPoke,uQ; // uQ = lift, steadying, gusts, curl
 vec2 n2(vec2 p){return vec2(ns(p),ns(p+37.))-.5;}
 void main(){vec2 p=w2(uv);if(sol(p)){o=vec4(0);return;}vec2 v=texture(uV,uv).xy*(1.-min(.5,dt*max(texture(uO,uv).x,0.)));vec4 s=texture(uS,uv);
- v.y+=dt*(10.5*s.r-.5*s.b);
+ v.y+=dt*(uQ.x*s.r-.5*s.b);
  float l=abs(texture(uC,uv-vec2(px.x,0)).x),r=abs(texture(uC,uv+vec2(px.x,0)).x),b=abs(texture(uC,uv-vec2(0,px.y)).x),u=abs(texture(uC,uv+vec2(0,px.y)).x),c=texture(uC,uv).x;
- vec2 g=vec2(r-l,u-b);g/=length(g)+1.;v+=dt*5.*px.x*D.x*clamp(c,-120.,120.)*vec2(g.y,-g.x);
- v+=dt*smoothstep(.02,.35,s.r)*(vec2(17.,7.)*n2(vec2(p.x*8.,p.y*7.-t*6.))+vec2(20.,9.)*n2(vec2(p.x*21.+9.,p.y*17.-t*13.))+vec2(15.,8.)*n2(vec2(p.x*47.,p.y*36.-t*25.)));
+ vec2 g=vec2(r-l,u-b);g/=length(g)+1.;v+=dt*uQ.w*px.x*D.x*clamp(c,-120.,120.)*vec2(g.y,-g.x);
+ v+=dt*uQ.z*smoothstep(.02,.35,s.r)*(vec2(17.,7.)*n2(vec2(p.x*8.,p.y*7.-t*6.))+vec2(20.,9.)*n2(vec2(p.x*21.+9.,p.y*17.-t*13.))+vec2(15.,8.)*n2(vec2(p.x*47.,p.y*36.-t*25.)));
+ v.x*=exp(-dt*uQ.y*smoothstep(.04,.30,s.r));
  vec2 k=p-uPoke.xy;v+=uPoke.zw*exp(-dot(k,k)*160.);
  o=vec4(draw(clamp(v,-8.,8.),p),0,1);}`);
 // The opening. uO is air arriving from the room per second and per unit volume: pressure below the room's pulls it in through the
@@ -466,7 +468,7 @@ function paint(){
 }
 let lastW=0,RX=1; // RX = metres of room in view to the right of the hearth
 function layout(){
-  const cw=innerWidth,ch=innerHeight,eng=cls.contains('eng'),bare=cls.contains('bare');lastW=cw;
+  const cw=innerWidth||1024,ch=innerHeight||768,eng=cls.contains('eng'),bare=cls.contains('bare');lastW=innerWidth;
   DPR=Math.min(devicePixelRatio||1,2,Math.sqrt(1.9e6/(cw*ch)))*qual;
   W=Math.max(2,Math.round(cw*DPR));H=Math.max(2,Math.round(ch*DPR));cv.width=W;cv.height=H;
   let s,ox,oy;
@@ -720,8 +722,8 @@ function drawBits(room){ // room = smoke that has got out, drawn in front of eve
 const cam=()=>({uCam:[OX,H-OY,S],uRes:[W,H]});
 
 // ============ one step of the fire ============
-let FK=1.20,FE=.22;                // fuel feed, tuned so mean flame height follows Heskestad from one log to six
-let first=0,spill=0,ex=1.1;           // where a cold start has got to, hot smoke escaping into the room, and how wide your eyes are open
+let FK=1.17,FE=.07;                // fuel feed, tuned so mean flame height follows Heskestad from one log to six
+let first=0,spill=0,leak=0,leakT=0,ex=1.1;           // where a cold start has got to, hot smoke escaping into the room, and how wide your eyes are open
 let T0=0,skew=0,poke=[0,0,0,0],view=0,tip=0,velMode=0; // velMode: 0 temperature, 1 velocity, 2 air through the opening
 const px=[1/VW,1/VH];
 // ============ chimney: 8 m of 14 by 9 inch brick flue. Hot gas inside it is lighter than the air outside, and that is what pulls ============
@@ -734,31 +736,39 @@ function pull(dt,dtF){            // dt = seconds on the flue gas, dtF = seconds
   f.T+=(.35*f.g+.65*f.wall-f.T)*(1-Math.exp(-dtF*Math.max(Math.abs(f.V),.15)*.42/FH));
   const lift=9.81*FH*f.T/(293+f.T);f.V=(f.V+dt*lift/FH)/(1+dt*.5*FK2*Math.abs(f.V)/FH);
 }
+// Hot gas is lighter than the air around it and shoots upwards. Once the chimney draws, that rising stream is pulled long and thin, which irons out
+// sideways swirls. A flat simulation cannot do that by itself (its eddies merge and grow instead), so it is put in here, in step with the draught.
+let CALM=[[14,1,1,5],[24,8,.45,2]];
+const lift=()=>{const k=ease(clamp((flue.V-.35)/1.1));return CALM[0].map((a,i)=>mix(a,CALM[1][i],k))};
 function fluid(p,dt,src){
   const V=p.vel,X=p.sca,O=p.air,uVf=flue.V*VS2;
   draw(s1,P.adv,{uV:V.x,uX:X.x,dt});draw(s2,P.adv,{uV:V.x,uX:s1,dt:-dt});draw(X.y,P.sca,{uV:V.x,uX:X.x,uX1:s1,uX2:s2,uSrc:lsrc,uO:O.x,dt,t:T0,...woodU(),...src});X.swap();
   draw(v1,P.adv,{uV:V.x,uX:V.x,dt});draw(v2,P.adv,{uV:V.x,uX:v1,dt:-dt});draw(V.y,P.mac,{uV:V.x,uX:V.x,uX1:v1,uX2:v2,dt});V.swap();
   draw(cu,P.curl,{uV:V.x,px});
-  draw(V.y,P.force,{uV:V.x,uS:X.x,uC:cu,uO:O.x,uVf,px,dt,t:T0+src.uSeed*9,uPoke:poke});V.swap();
+  draw(V.y,P.force,{uV:V.x,uS:X.x,uC:cu,uO:O.x,uVf,px,dt,t:T0+src.uSeed*9,uPoke:poke,uQ:lift()});V.swap();
   draw(dv,P.div,{uV:V.x,uS:X.x,uO:O.x,uVf,dt,px});
   for(let i=0;i<24;i++){draw(p.pre.y,P.jac,{uP:p.pre.x,uD:dv,px});p.pre.swap()}
   draw(V.y,P.grad,{uP:p.pre.x,uV:V.x,uVf,px});V.swap();draw(O.y,P.air,{uP:p.pre.x,uO:O.x,dt});O.swap();
 }
+// slower graphics run one plane of fire. Everything in the other is emptied, or the readings would go on seeing the moment it stopped
+function onePlane(){two=false;for(const d of[front.vel,front.pre,front.air,front.sca])for(const T of[d.x,d.y]){into(T);gl.clear(gl.COLOR_BUFFER_BIT)}}
 function step(dt){
   T0+=dt;skew=lapse>1?skew+dt*(lapse-1):Math.abs(skew%43200)<1?0:skew%43200*Math.exp(-dt*3);Q=burnWood(dt*lapse);pull(dt,dt*lapse);hand(dt);stepPile(dt);project();stepPaper(dt);stepParts(dt,T0);ex=mix(ex,3.1/(1+(Q+Qp)*.8)+1.46/(1+(Q+Qp)/11),1-Math.exp(-dt/1.2));
-  if(Math.random()<dt*Math.min(30,(spill-.04)*60)){const x=rand(-.3,.3);parts.push({k:3,x,y:.46+.34*Math.sqrt(1-(x/.45)**2)-.01,vx:0,vy:.1,t:0,l:rand(3,5),r:rand(6),p:rand(9),g:Math.min(1,.35+spill)})}
+  spill=mix(spill,T0-leakT<.7?leak:0,1-Math.exp(-dt/.35)); // by the clock, and never on the strength of an old reading
+  if(Math.random()<dt*Math.min(14,(spill-.04)*40)){const x=rand(-.3,.3);parts.push({k:3,x,y:.46+.34*Math.sqrt(1-(x/.45)**2)-.01,vx:0,vy:.1,t:0,l:rand(3,5),r:rand(6),p:rand(9),g:Math.min(1,.35+spill)})}
   if(pap.on){bindTex(burnT);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,CW,CH,0,gl.RGBA,gl.UNSIGNED_BYTE,pap.px)}
   into(lsrc);gl.clear(gl.COLOR_BUFFER_BIT);if(pap.on&&pap.t>=1.7)drawSheet(lsrc,P.lsrc,{uSim:1});
   const f=FK*Math.pow(clamp(Q/12,.02,4),FE),mt=[match.x,match.y];
-  fluid(back,dt,{uSeed:0,uCut:.30,uF:.56*f,uLet:.38,uMt:[0,0,0]});if(two)fluid(front,dt,{uSeed:3.7,uCut:.49,uF:.46*f,uLet:.68,uMt:[mt[0],mt[1],match.on?.62*Math.min(1,match.t*4)*clamp((16-match.t)/1.5):0]});poke=[0,0,0,0];
+  const M=[mt[0],mt[1],match.on?.62*Math.min(1,match.t*4)*clamp((16-match.t)/1.5):0];
+  fluid(back,dt,{uSeed:0,uCut:two?.30:.26,uF:.56*f,uLet:two?.38:.68,uMt:two?[0,0,0]:M});if(two)fluid(front,dt,{uSeed:3.7,uCut:.49,uF:.46*f,uLet:.68,uMt:M});poke=[0,0,0,0];
 }
 function render(){
   draw(visA,P.vis,{uX:back.sca.x});mips(visA.t);draw(visB,P.vis,{uX:front.sca.x});mips(visB.t);
-  const planes={uS:visA,uS2:visB,uVa:back.vel.x,uVb:front.vel.x},flying=pap.on&&pap.t<1.7,c=cam(),d=new Date(Date.now()+skew*1000),m=d.getMinutes()+d.getSeconds()/60;
+  const B2=two?front:back,planes={uS:visA,uS2:visB,uVa:back.vel.x,uVb:B2.vel.x},flying=pap.on&&pap.t<1.7,c=cam(),d=new Date(Date.now()+skew*1000),m=d.getMinutes()+d.getSeconds()/60;
   draw(glow,P.glow,planes);mips(glow.t);
   const lay={uG:glow,...woodU(),t:T0,uBed:bed,uPile:pile,...c};draw(hdr,P.in,{...lay,uS:visA});draw(hdr,P.wood,lay);if(logs.some(l=>l.k>1))draw(hdr,P.tind,lay);
   blend(true);
-  if(view)draw(hdr,P.cut,{...planes,uSrc:lsrc,...woodU(),uView:view,uVel:velMode,uOa:back.air.x,uOb:front.air.x,uTip:tip,...c});
+  if(view)draw(hdr,P.cut,{...planes,uSrc:lsrc,...woodU(),uView:view,uVel:velMode,uOa:back.air.x,uOb:B2.air.x,uTip:tip,...c});
   if(pap.on&&!flying)drawSheet(hdr,P.let,{uSim:0});
   draw(hdr,P.front,{uS2:visB,uG:glow,uView:view,...c});
   drawBits();
@@ -775,15 +785,15 @@ function render(){
 const pb=gl.createBuffer(),pr=new Uint8Array(PW*PH*4),prob=new Float32Array(PH);let seen=0,fence=null,hist=[],mouse=null;
 gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pb);gl.bufferData(gl.PIXEL_PACK_BUFFER,pr.length,gl.STREAM_READ);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
 function measure(){
-  if(!fence){draw(probe,P.probe,{uS:visA,uS2:visB,uVa:back.vel.x,uVb:front.vel.x,uOa:back.air.x,uOb:front.air.x});gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pb);gl.readPixels(0,0,PW,PH,gl.RGBA,gl.UNSIGNED_BYTE,0);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();return}
+  if(!fence){const B2=two?front:back;draw(probe,P.probe,{uS:visA,uS2:visB,uVa:back.vel.x,uVb:B2.vel.x,uOa:back.air.x,uOb:B2.air.x});gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pb);gl.readPixels(0,0,PW,PH,gl.RGBA,gl.UNSIGNED_BYTE,0);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();return}
   const s=gl.clientWaitSync(fence,0,0);if(s===gl.TIMEOUT_EXPIRED)return;gl.deleteSync(fence);fence=null;
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pb);gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,pr);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
   // flame height by the usual rule: the level that has flame in it half the time
   const rate=Math.max(.012,1/++seen); // a plain average at first, then a rolling one
   for(let y=0;y<PH;y++){let m=0;for(let x=0;x<PW;x++)m=Math.max(m,pr[(y*PW+x)*4+1]);prob[y]+=((m>40?1:0)-prob[y])*rate}
-  let out=0;for(let i=0;i<PW*PH;i++)out+=Math.max(0,.494-pr[i*4+3]/255)*pr[i*4]/255;spill=mix(spill,out*2.4/DEEP*(DW*DH/PW/PH)*10,.08);
+  let out=0;for(let i=0;i<PW*PH;i++)out+=Math.max(0,.494-pr[i*4+3]/255)*pr[i*4]/255;leak=out*2.4/DEEP*(DW*DH/PW/PH)*10;leakT=T0;
   if(first===1&&Q>1.5&&spill>.12){first=2;say('The chimney is still cold, so some of the smoke is coming into the room. It will clear as the flue warms up.')}
-  else if(first===2&&flue.T>22&&spill<.08){first=3;say('That is the chimney drawing properly now.')}
+  else if((first===1||first===2)&&flue.T>22&&spill<.08){first=3;say('That is the chimney drawing properly now.')}
   else if(first===3&&logs.some(l=>l.k===LOG&&l.Q>1.5)){first=4;say(tally(LOG)>1?'The logs have caught. No more kindling needed now.':'The log has caught. Give it company before the kindling burns out: one log on its own will not last.')}
   let y=PH-1;while(y>0&&prob[y]<.5)y--;tip=mix(tip,y?(y+1)/PH*DH:0,Math.max(.1,rate*3>1?1:rate*3));
 }
@@ -806,30 +816,48 @@ function panel(){
 }
 setInterval(()=>{if(!paused&&!document.hidden)panel()},500);
 
-// ============ sound: roar, crackle and thumps, all made from noise ============
+// ============ sound: no roar and no wind. A fire is heard as thousands of tiny splits, so every tick, snap and pop here is its own event ============
 let ac,out,fire,sound=false,struck=new Date().getHours();
-function noise(c,sec,kind){const b=c.createBuffer(1,c.sampleRate*sec,c.sampleRate),d=b.getChannelData(0);let y=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;if(kind==='brown'){y=(y+.02*w)/1.02;d[i]=y*3.5}else if(kind==='slow'){y+=(w-y)*.0011;d[i]=clamp(y*34,-1,1)}else d[i]=w}
-  const f=c.sampleRate*.25|0;for(let i=0;i<f;i++)d[i]=mix(d[d.length-f+i],d[i],i/f);return[b,(d.length-f)/c.sampleRate]} // cross-faded so the loop has no click
+const ring=(d,R,at,f,tau,g,bend=0)=>{let a=0;for(let i=at*R|0,n=0;i<d.length;i++,n++){const e=Math.exp(-n/R/tau);if(e<.001)break;a+=6.2832*f*(1+bend*e)/R;d[i]+=g*e*Math.sin(a)}}; // wood ringing as it splits
+const spit=(d,R,at,tau,g,soft=1)=>{let y=0;for(let i=at*R|0,n=0;i<d.length;i++,n++){const e=Math.exp(-n/R/tau);if(e<.001)break;y+=(rand(-1,1)-y)*soft;d[i]+=g*e*y}}; // gas bursting out
+const heavy=(lo,hi,p=.6)=>Math.min(hi,lo*Math.random()**-p);  // mostly small, now and then a big one
 function hearth(c,dest){
-  const wet=c.createConvolver(),wg=c.createGain(),bus=c.createGain(),ir=c.createBuffer(2,c.sampleRate*.5,c.sampleRate);for(let k=0;k<2;k++){const d=ir.getChannelData(k);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/c.sampleRate*13)}
-  wet.buffer=ir;wg.gain.value=.22;bus.connect(dest);bus.connect(wet).connect(wg).connect(dest);
-  const loop=([b,e])=>{const s=c.createBufferSource();s.buffer=b;s.loop=true;s.loopEnd=e;s.start(0,rand(2));return s};
-  const roar=c.createGain();roar.gain.value=.5;roar.connect(dest);
-  for(const[kind,type,f,g,wob]of[['brown','lowpass',190,.75,.45],['brown','bandpass',420,.40,.35],['white','bandpass',1500,.012,.010]]){const q=c.createBiquadFilter(),v=c.createGain(),m=c.createGain();q.type=type;q.frequency.value=f;q.Q.value=.6;v.gain.value=g;m.gain.value=wob;loop(noise(c,6,kind)).connect(q).connect(v).connect(roar);loop(noise(c,9,'slow')).connect(m).connect(v.gain)}
-  const white=noise(c,3,'white')[0];
-  return{roar,pop(t,f,len,g,type='bandpass'){const s=c.createBufferSource(),q=c.createBiquadFilter(),v=c.createGain();s.buffer=white;q.type=type;q.frequency.value=f;q.Q.value=type==='bandpass'?1.4:.7;v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g,t+.0008);v.gain.exponentialRampToValueAtTime(.0003,t+len);s.connect(q).connect(v).connect(bus);s.start(t,rand(2.5),len+.05)},
+  const R=c.sampleRate,wet=c.createConvolver(),wg=c.createGain(),bus=c.createGain(),ir=c.createBuffer(2,R*.45,R);for(let k=0;k<2;k++){const d=ir.getChannelData(k);for(let i=0;i<d.length;i++)d[i]=rand(-1,1)*Math.exp(-i/R*15)}
+  wet.buffer=ir;wg.gain.value=.16;bus.connect(dest);bus.connect(wet).connect(wg).connect(dest);
+  const make=(n,sec,f,top=1)=>Array.from({length:n},()=>{const b=c.createBuffer(1,sec*R|0,R),d=b.getChannelData(0);f(d);let m=0;for(const x of d)m=Math.max(m,Math.abs(x));for(let i=0;i<d.length;i++)d[i]*=top/m;return b});
+  const tk=(d,at,g)=>{spit(d,R,at,rand(.0003,.0013),g);ring(d,R,at,rand(1700,7500),rand(.0006,.0028),g*.7)};
+  const B={tick:make(26,.02,d=>{tk(d,0,1);ring(d,R,0,rand(900,2600),rand(.001,.003),.4)}),
+    snap:make(16,.11,d=>{spit(d,R,0,rand(.002,.005),1,rand(.45,1));ring(d,R,0,rand(650,2100),rand(.004,.010),.6);ring(d,R,0,rand(2400,5600),rand(.002,.004),.5);for(let i=rand(2,7)|0;i--;)tk(d,rand(.004,.07),rand(.06,.35))}),
+    pop:make(12,.22,d=>{spit(d,R,0,.0025,.8,.8);spit(d,R,0,rand(.009,.018),.7,.16);ring(d,R,0,rand(150,360),rand(.016,.034),.9,.6);for(let i=rand(1,5)|0;i--;)tk(d,rand(.01,.14),rand(.05,.25))}),
+    tink:make(10,.12,d=>{const f=rand(2300,4200);ring(d,R,0,f,rand(.010,.024),1);ring(d,R,0,f*rand(1.5,1.9),rand(.006,.014),.6);ring(d,R,0,f*rand(2.3,2.8),.005,.4)}),
+    fizz:make(4,2.6,d=>{let w=.6;for(let t=.01;t<2.55;t+=rand(.0008,.0036)){w=clamp(w+rand(-.09,.09),.1,1);spit(d,R,t,rand(.0002,.0007),w*Math.sin(Math.PI*t/2.6)**.8*heavy(.25,1.6,.4))}}),   // sap boiling out of the end of a log
+    fine:make(2,9.7,d=>{let w=.5;for(let t=.02;t<9.6;t+=-Math.log(Math.random()+1e-9)/(12+70*w*w)){w=clamp(w+rand(-.10,.10),.05,1);tk(d,t,heavy(.035,1,.55))}})};                             // the small stuff that never quite stops
+  const pick=k=>B[k][Math.random()*B[k].length|0],base=c.createGain();base.gain.value=0;base.connect(bus);
+  B.fine.forEach((b,i)=>{const s=c.createBufferSource(),p=c.createStereoPanner();s.buffer=b;s.loop=true;s.playbackRate.value=[.93,1.09][i];p.pan.value=[-.35,.35][i];s.connect(p).connect(base);s.start(0,rand(8))});
+  const white=c.createBuffer(1,R*3,R),wd=white.getChannelData(0);for(let i=0;i<wd.length;i++)wd[i]=rand(-1,1);
+  return{base,play(k,t,g,pan=rand(-.55,.55),rate=rand(.82,1.22)){const s=c.createBufferSource(),v=c.createGain(),p=c.createStereoPanner();s.buffer=pick(k);s.playbackRate.value=rate;v.gain.value=g;p.pan.value=pan;s.connect(v).connect(p).connect(bus);s.start(t)},
+    pop(t,f,len,g,type='bandpass'){const s=c.createBufferSource(),q=c.createBiquadFilter(),v=c.createGain();s.buffer=white;q.type=type;q.frequency.value=f;q.Q.value=type==='bandpass'?1.4:.7;v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g,t+.0008);v.gain.exponentialRampToValueAtTime(.0003,t+len);s.connect(q).connect(v).connect(bus);s.start(t,rand(2.5),len+.05)},
     bell(t){for(const[r,g,l]of[[1,.10,2.6],[2.76,.05,1.3],[5.4,.022,.6]]){const s=c.createOscillator(),v=c.createGain();s.frequency.value=523*r;v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g,t+.004);v.gain.exponentialRampToValueAtTime(.0002,t+l);s.connect(v).connect(bus);s.start(t);s.stop(t+l+.05)}}};
 }
-// a stretch of crackle: mostly tiny ticks, sometimes a cluster, now and then a proper snap
-function crackle(h,t,span,q,snap){const n=span*(1.2+q*.38);let k=Math.floor(n)+(Math.random()<n%1?1:0);while(k--){const at=t+rand(span),r=Math.random();
-  if(r<.07){h.pop(at,rand(700,1800),rand(.05,.11),rand(.5,.9));h.pop(at+.001,rand(2500,5000),.012,.6);snap?.(at)}else if(r<.28)for(let i=0,b=at;i<rand(3,8);i++,b+=rand(.008,.05))h.pop(b,rand(1800,5500),rand(.006,.016),rand(.08,.3));else h.pop(at,rand(1200,6500),rand(.005,.02),rand(.05,.32)*rand())}}
+// a stretch of fire. q = how lively it is, sap = how much fresh wood is burning, coals = how hot the embers are. It comes in flurries and lulls, as real wood does
+let mood=0;
+function crackle(h,t,span,q,sap,coals,snap){
+  const some=n=>Math.floor(n)+(Math.random()<n%1?1:0);mood=mood*.62+rand(-.75,.75);const go=Math.exp(mood*.8)*span;
+  for(let k=some(go*(1.6+q*.42));k--;){let at=t+rand(span);const pan=rand(-.55,.55);h.play('tick',at,heavy(.11,.85),pan);
+    if(Math.random()<.24)for(let i=rand(3,13)|0,g=rand(.07,.30);i--;)h.play('tick',at+=rand(.006,.065),g*rand(.4,1.3),pan+rand(-.1,.1))}      // a split running along the grain
+  for(let k=some(go*(.16+q*.055));k--;)h.play('snap',t+rand(span),rand(.22,.75));
+  for(let k=some(go*(.03+q*.019));k--;){const at=t+rand(span);h.play('pop',at,rand(.45,1));snap?.(at)}
+  for(let k=some(span*(.02+.075*Math.min(sap,2)));k--;)h.play('fizz',t+rand(span),rand(.06,.17),undefined,rand(.75,1.15));
+  for(let k=some(span*coals*(q<4?1.5:.5));k--;)h.play('tink',t+rand(span),heavy(.018,.11));
+}
 const live=()=>sound&&ac&&ac.state==='running';
-let thumped=0;const thump=(k=1)=>{if(!live()||ac.currentTime<thumped)return;const t=ac.currentTime;thumped=t+.12;fire.pop(t,mix(260,120,k),.22,1.3*k,'lowpass');for(let i=0;i<9*k;i++)fire.pop(t+rand(.45),rand(1500,4500),.02,rand(.1,.4)*k)};
-const crack=()=>{if(!live())return;const t=ac.currentTime;fire.pop(t,850,.09,1.1);fire.pop(t+.002,3400,.018,.8);for(let i=0;i<7;i++)fire.pop(t+.03+rand(.35),rand(1800,5200),.018,rand(.1,.4))};
+let thumped=0;const thump=(k=1)=>{if(!live()||ac.currentTime<thumped)return;const t=ac.currentTime;thumped=t+.12;fire.pop(t,mix(260,120,k),.22,1.3*k,'lowpass');fire.play('pop',t+.004,.5*k,0,.7);for(let i=0;i<11*k;i++)fire.play(Math.random()<.3?'tink':'tick',t+.02+rand(.55),rand(.06,.32)*k)}; // a log landing, and embers scattering
+const crack=()=>{if(!live())return;const t=ac.currentTime;fire.play('snap',t,1,0,.8);fire.play('pop',t+.002,.9,0,.85);for(let i=0;i<14;i++)fire.play('tick',t+.03+rand(.5),rand(.08,.4))};
 const tick=big=>{if(!live())return;const t=ac.currentTime;fire.pop(t,2600,big?.30:.18,big?.22:.10);if(big)fire.pop(t+.05,900,.45,.16,'lowpass')};
-let sched=0;setInterval(()=>{if(!live())return;const now=ac.currentTime;fire.roar.gain.setTargetAtTime(paused?0:.08+.5*Math.sqrt(clamp((Q+Qp)/20)),now,.6);
+let sched=0;setInterval(()=>{if(!live())return;const now=ac.currentTime,off=paused||isOut();let q=Qp*1.5,sap=0;for(const l of logs){const old=l.c.reduce((a,b)=>a+b,0)/l.n/900;q+=l.Q*(l.k===STICK?2.4:l.k===LOG?mix(1.35,.75,clamp(old)):1);if(l.k===LOG)sap+=l.Q/4*(1-clamp(old))} // kindling and fresh logs are the noisy ones
+  fire.base.gain.setTargetAtTime(off?0:.17+.42*Math.sqrt(clamp(q/18)),now,.6);
   const h=new Date().getHours();if(h!==struck){struck=h;for(let i=0;i<(h%12||12);i++)fire.bell(now+.2+i*1.6)}
-  if(sched<now)sched=now;const end=now+1.3;if(end-sched<.25)return;if(!paused&&!isOut())crackle(fire,sched,end-sched,Q+Qp*1.5,at=>setTimeout(()=>sparks(6,rand(-.18,.18),sit()-.05,.02),(at-ac.currentTime)*1000));sched=end},250);
+  if(sched<now)sched=now;const end=now+1.3;if(end-sched<.25)return;if(!off)crackle(fire,sched,end-sched,Math.min(q,26),sap,clamp(bed),at=>setTimeout(()=>sparks(6,rand(-.18,.18),sit()-.05,.02),(at-ac.currentTime)*1000));sched=end},250);
 
 // ============ controls ============
 let paused=false,warm=0;const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -845,7 +873,7 @@ $('stir').onclick=()=>{resume();
   sparks(130*clamp(bed+Q/10,.1,1)|0,0,.14,.26);poke=[rand(-.1,.1),.18,rand(-1.2,1.2),2.2];shove();thump();say('')};
 $('fast').onclick=()=>{resume();lapse=lapse>1?1:30;hist=[];$('fast').setAttribute('aria-pressed',lapse>1);say(lapse>1?'An hour of burning now takes two minutes. The flames keep their normal speed.':'Back to real time.');panel()};
 $('snd').onclick=async()=>{sound=!sound;if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createGain();out.gain.value=0;const lim=ac.createDynamicsCompressor();lim.threshold.value=-8;lim.ratio.value=8;out.connect(lim).connect(ac.destination);fire=hearth(ac,out)}
-  try{await ac.resume()}catch(e){}out.gain.cancelScheduledValues(ac.currentTime);out.gain.setTargetAtTime(sound?1.2:0,ac.currentTime,.15);$('snd').setAttribute('aria-pressed',sound)};
+  try{await ac.resume()}catch(e){}out.gain.cancelScheduledValues(ac.currentTime);out.gain.setTargetAtTime(sound?1.7:0,ac.currentTime,.15);$('snd').setAttribute('aria-pressed',sound)};
 $('view').onclick=()=>{const e=cls.toggle('eng');$('view').setAttribute('aria-pressed',e);$('tc').style.display='none';layout();panel();if(paused){view=e?1:0;render()}};
 const slice=v=>{velMode=v;['sT','sV','sA'].forEach((b,i)=>$(b).setAttribute('aria-pressed',i===v));scale();if(paused)render()};['sT','sV','sA'].forEach((b,i)=>$(b).onclick=()=>slice(i));
 // just the fire: no controls, and it tends itself
@@ -870,15 +898,15 @@ cv.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;say('T
 // ============ run ============
 inkPage('');layout();
 const DT=1/60;for(let i=0;i<120;i++)step(DT);
-let prev=performance.now(),acc=0,fc=0,ft=0;
+let prev=performance.now(),acc=0,fc=0,ft=0,slow=0,laid=0;
 // the fire keeps burning while the tab is hidden: catch the wood up when you come back
 function away(sec){const had=wood(),q0=Q,was=!isOut();if(cls.contains('bare'))sec=Math.min(sec,60);for(let s=0;s<Math.min(sec,43200);s+=4){Q=burnWood(4,true);pull(.5,4);for(let i=0;i<30&&awake;i++)stepPile(DT,true,5)}
   if(sec>300&&!pap.on&&was){const m=Math.round(sec/60),how=isOut()?'the fire has gone out':wood()<had*.7||Q<q0*.8?'the fire has burned down':'the fire is still going';say(`You were away ${m<90?m+' minutes':'about '+Math.round(m/60)+' hours'} and ${how}.`)}}
 function frame(now){
-  requestAnimationFrame(frame);const raw=(now-prev)/1000,el=Math.min(.05,raw);prev=now;if(paused||gl.isContextLost())return;
+  requestAnimationFrame(frame);const raw=(now-prev)/1000,el=Math.min(.05,raw);prev=now;if(innerWidth&&innerWidth!==lastW&&now-laid>400){laid=now;layout();if(paused)render()}if(paused||gl.isContextLost())return;
   if(raw>2)away(raw);
   // ease off on slower graphics, but not when the browser itself is throttling a background window
-  if(raw<.12&&document.hasFocus()){if(++fc>40)ft+=raw;if(fc===130){if(ft/90>1/45){if(qual>.62){qual*=.8;layout()}else if(two){two=false;for(const T of[front.sca.x,front.sca.y]){into(T);gl.clear(gl.COLOR_BUFFER_BIT)}}}fc=0;ft=0}}
+  if(raw<.12&&document.hasFocus()){if(++fc>40)ft+=raw;if(fc===130){slow=ft/90>1/45?slow+1:0;if(slow>1){slow=0;if(qual>.62){qual*=.8;layout()}else if(two)onePlane()}fc=0;ft=0}}
   acc+=el;let n=0;while(acc>=DT*.98&&n<3){step(DT);acc-=DT;n++}if(n===3)acc=0;
   view=clamp(view+(cls.contains('eng')?1:-1)*el*2.5);
   if(n){tend();render();measure()}

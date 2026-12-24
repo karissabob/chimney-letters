@@ -15,12 +15,14 @@ Everything is in one file, `index.html`. There is nothing to install or build: d
 ## How it works
 
 - The flames are a 2D fluid simulation in two planes, run on the graphics card.
-- The chimney is a separate heat balance on 8 m of 14 by 9 inch flue. As the flue warms it pulls harder, and more room air comes in under the arch. From cold, some smoke spills into the room first.
+- The chimney is a separate heat balance on 8 m of 14 by 9 inch flue. As the flue warms it pulls harder, and more room air comes in under the arch. From cold, some smoke spills into the room for a few seconds first.
 - Logs, sticks and paper are rods that stack, roll, burn away slice by slice and break.
+- Gas drawn up by a hot chimney is stretched long and thin, which steadies it. A flat simulation cannot do that by itself, so it is added as a sideways drag that grows with the draught.
 - Each slice has to be heated enough to catch, and goes out if the fire around it fails.
+- The sound is made in the browser: separate ticks, snaps and pops, busier when there is kindling or fresh wood.
 
 ## Limits
 
-This is a toy, not a fire model. Flame height was tuned to follow Heskestad's correlation, so agreement with it proves nothing, and large fires run taller than it predicts. Please do not use it for design.
+This is a toy, not a fire model. Flame height was tuned to follow Heskestad's correlation, so agreement with it proves nothing, and small fires run taller than it predicts. Please do not use it for design.
 
 Made with Claude.
