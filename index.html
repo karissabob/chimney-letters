@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Letters up the chimney</title>
+<meta name="claude:search" content="An interactive Christmas Eve fireplace with a live fluid-simulated fire. Write a letter to Father Christmas, burn it, and watch the words rise up the chimney. Lay a fire from cold with newspaper, kindling, firelighters and logs, strike a match and watch the chimney warm up and start to draw. Add logs, stir the embers, turn on crackling sound, leave it running full screen as a yule log, or switch to an engineer's section view with temperature, velocity and airflow slices, a heat release rate trace, flue draught and flame height. A cosy Victorian hearth; also a virtual fireplace or fire simulator toy.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=La+Belle+Aurore&family=Sorts+Mill+Goudy&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f6e7cf;--paper:#f3e6c8;--pen:#2b2140;--holly:#1f5a45}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#1c0a0d;color:var(--ink);font:17px/1.45 "Sorts Mill Goudy",Georgia,serif;overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#dock{position:fixed;right:0;top:0;bottom:0;width:396px;padding:28px;display:grid;gap:12px;align-content:end;background:linear-gradient(90deg,#1c0a0d00,#1c0a0de6 28px)}
+h1{margin:0;font-weight:400;font-size:36px;line-height:1.05;text-wrap:balance}
+p{margin:0}
+#sheet{height:270px}
+textarea{display:block;width:100%;height:100%;resize:none;border:0;border-radius:2px;padding:24px 22px;background:var(--paper);color:var(--pen);font:25px/1.35 "La Belle Aurore",cursive;box-shadow:0 10px 30px #0009;scrollbar-width:thin;scrollbar-color:#b9a57c transparent}
+textarea::placeholder{color:#2b2140a6}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{flex:1 1 auto;min-height:44px;padding:8px 7px;white-space:nowrap;border:1px solid #f6e7cf55;border-radius:4px;background:#2a1014e6;color:var(--ink);font:inherit;font-size:16px;cursor:pointer}
+button:hover{background:#43191f}
+button[aria-pressed=true]{background:var(--holly);border-color:var(--holly)}
+#burn{flex-basis:100%;background:#c9301c;border-color:#c9301c;font-size:19px}
+#burn:hover{background:#dc3e28}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #ffd98a;outline-offset:2px}
+#say{min-height:4.4em;font-size:16px}
+#eng{display:none;background:#050505;padding:14px;font:14px/1.4 Consolas,Menlo,monospace;color:#fff}
+#eng dl{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin:0 0 10px}
+#eng dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#eng .row{margin-bottom:10px}
+#eng button{font:14px Consolas,Menlo,monospace;background:#1b1b1b;border-color:#666}
+#eng button[aria-pressed=true]{background:#fff;color:#000}
+#plot{display:block;width:100%;height:110px}
+#eng p{font-size:13px;color:#cfcfcf;margin-top:8px}
+#bar{display:none;position:fixed;width:14px;font:13px Consolas,Menlo,monospace;color:#fff;pointer-events:none}
+#bar i{position:absolute;inset:0;background:linear-gradient(0deg,#00f,#0ff 25%,#0f0 50%,#ff0 75%,#f00)}
+#bar.air i{background:linear-gradient(0deg,#f61,#111 50%,#3af)}
+#bar span{position:absolute;left:20px;transform:translateY(-50%);white-space:nowrap}
+#tc{display:none;position:fixed;font:14px Consolas,Menlo,monospace;color:#fff;pointer-events:none;text-shadow:0 0 4px #000,0 0 4px #000}
+.eng #eng,.eng #bar{display:block}
+.eng h1{font-size:27px}.eng h1 br{display:none}
+.eng #sheet,.eng #lore{display:none}
+#hint{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);padding:8px 16px;border-radius:4px;background:#1c0a0de6;font-size:16px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .6s}
+.bare #dock,.bare #bar,.bare #tc{display:none}
+.bare #hint.on{opacity:1}
+.bare.idle{cursor:none}
+@media(max-width:759px){
+ #dock{left:0;top:auto;width:auto;padding:12px 16px 14px;gap:8px;background:#1c0a0d}
+ h1{font-size:28px}#lore{display:none}
+ #sheet{height:118px}textarea{padding:12px 16px;font-size:22px}
+ #burn{font-size:18px}#plot{height:60px}#eng{padding:10px}#eng p,.eng h1,.eng #burn,#eng .x{display:none}#say{min-height:1.45em}
+}
+@media(min-width:760px) and (max-height:900px){#plot{height:64px}#eng p+p{display:none}#eng p{font-size:12px}#eng .row{margin-bottom:6px}}
+@media(min-width:760px) and (max-height:790px){h1 br{display:none}h1{font-size:27px}#sheet{height:210px}#lore{display:none}#eng p{display:none}}
+@media(prefers-reduced-motion:reduce){#hint{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="gl" role="img" aria-label="A log fire burning in a Victorian fireplace, with a clock and candles on the mantelpiece"></canvas>
+<div id="bar"><i></i></div><div id="tc"></div><div id="hint">Tap the fire or press Esc to come back</div>
+<main id="dock">
+  <h1>Letters up the chimney</h1>
+  <p id="lore">There is an old British custom of burning your letter to Father Christmas, so the draught can carry the words up to him.</p>
+  <div id="sheet"><textarea id="letter" maxlength="420" aria-label="Your letter" placeholder="Dear Father Christmas,">Dear Father Christmas,
+
+All I want this year is a well swept chimney and a working smoke alarm.
+
+Yours, Claude</textarea></div>
+  <section id="eng" aria-label="Fire measurements">
+    <div class="row"><button id="sT" aria-pressed="true">Temperature</button><button id="sV" aria-pressed="false">Velocity</button><button id="sA" aria-pressed="false">Air in/out</button></div>
+    <dl><dt>Heat release rate</dt><dd id="q">0 kW</dd><dt>Flame height here</dt><dd id="fh">0.00 m</dd><dt class="x">Heskestad predicts</dt><dd class="x" id="hk">0.00 m</dd><dt>Air up the chimney</dt><dd id="ai">0 kg/s</dd><dt>Flue gas</dt><dd id="fg">20 °C</dd><dt>Draught</dt><dd id="dr">0 Pa</dd><dt class="x">Wood left</dt><dd class="x" id="wd">0 kg</dd></dl>
+    <canvas id="plot"></canvas>
+    <p>A toy made of two flat planes of fire. Flame height was tuned to follow Heskestad, so the match proves nothing, and the throat stretches big fires. The flue figures are a separate heat balance on 8 m of 14 by 9 inch flue. Please don't design a smoke control system with it. Point at the slice for a reading.</p>
+    <p>Finding: garland and stocking fitted above an open flame. Noted, but it is Christmas.</p>
+  </section>
+  <div class="row">
+    <button id="burn">Burn the letter</button>
+    <button data-k="2" aria-label="Put on a sheet of crumpled newspaper">Paper</button>
+    <button data-k="1" aria-label="Put on some kindling">Kindling</button>
+    <button data-k="0" aria-label="Put on a log">Log</button>
+    <button data-k="3" aria-label="Put on a firelighter">Firelighter</button>
+    <button id="stir">Stir it</button>
+    <button id="cold">Start from cold</button>
+    <button id="snd" aria-pressed="false">Sound</button>
+    <button id="fast" aria-pressed="false">Time-lapse</button>
+    <button id="view" aria-pressed="false">Engineer's view</button>
+    <button id="bare">Just the fire</button>
+    <button id="play" hidden>Let it flicker</button>
+  </div>
+  <p id="say" role="status"></p>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('gl'),ta=$('letter'),cls=document.body.classList;
+const say=s=>{$('say').textContent=s};
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t),rand=(a=1,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a);
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+if(!gl||!gl.getExtension('EXT_color_buffer_float')){say('This fire needs WebGL 2, which this browser has turned off or does not have.');for(const b of document.querySelectorAll('button'))b.disabled=true}
+else(async()=>{
+say('Laying the fire. This takes a few seconds the first time.');
+
+// ============ world: metres, x centred on the hearth, y up from the floor of the grate ============
+const DW=1.2,DH=1.6,DEEP=.12;      // simulated section of firebox and flue, and how deep a slab each plane of fire stands for
+const ML=26,KZ=.38,ZF=-.130,ZB=.140; // most pieces of wood at once; how far we look down into the grate; its front and back
+const VW=192,VH=256,SW=432,SH=576; // velocity grid, and the finer grid for heat, fuel and smoke
+let W,H,DPR,S,OX,OY,qual=1,two=true; // S = device px per metre; two = run the front plane as well
+
+// ============ GL helpers ============
+const VS=`#version 300 es
+layout(location=0)in vec2 a;out vec2 uv;void main(){uv=a*.5+.5;gl_Position=vec4(a,0,1);}`;
+const HEAD=`#version 300 es
+precision highp float;precision highp sampler2D;in vec2 uv;out vec4 o;
+const vec2 D=vec2(${DW},${DH});
+vec2 w2(vec2 u){return vec2((u.x-.5)*D.x,u.y*D.y);}
+vec2 u2(vec2 p){return vec2(p.x/D.x+.5,p.y/D.y);}
+float fw(float y){return y<.8?.47:mix(.47,.1125,smoothstep(.8,1.12,y));} // firebox, gather, and a 225 mm flue
+bool arch(vec2 p){float x=p.x/.45,y=max(p.y-.46,0.)/.34;return x*x+y*y<1.;} // the opening into the room
+bool sol(vec2 p){return p.y<0.||abs(p.x)>fw(p.y);}
+float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y);}
+float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*ns(p);p=p*2.03+17.1;a*=.5;}return s;}
+// nearest and second nearest cell centre, and a number for the cell: coals and cracked char
+vec3 vor(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 k=vec2(x,y);float r=h1(i+k);float d=length(k+.12+.76*vec2(r,h1(i+k+31.7))-f);if(d<a){b=a;a=d;id=r;}else b=min(b,d);}return vec3(a,b,id);}
+mat2 rt(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+`;
+// uL = centre, angle, half length; uM = depth, depth slope, end turned towards us, kW; uN = place along the log, scale, seed, broken ends
+// uW holds one strip per piece: radius, char, burning rate, glow
+const WOOD=`uniform sampler2D uW;uniform vec4 uL[${ML}],uM[${ML}],uN[${ML}];uniform float uNL;
+vec4 wd(int i,float s){return textureLod(uW,vec2((clamp(s,0.,1.)*15.+.5)/16.,(float(i)+.5)/${ML}.),0.);}
+vec2 lg(int i,vec2 p){return transpose(rt(uL[i].z))*(p-uL[i].xy);}
+`;
+const sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);return x};
+// all the programs are started first and checked later, so the graphics driver can build them side by side without freezing the page
+const progs=[],prog=(fs,vs=VS)=>{const p=gl.createProgram(),s=[sh(gl.VERTEX_SHADER,vs),sh(gl.FRAGMENT_SHADER,fs)];for(const x of s)gl.attachShader(p,x);gl.linkProgram(p);const P={p,s,u:{}};progs.push(P);return P};
+const built=async()=>{const x=gl.getExtension('KHR_parallel_shader_compile');await new Promise(r=>setTimeout(r,30));
+  if(x)while(!gl.isContextLost()&&!progs.every(P=>gl.getProgramParameter(P.p,x.COMPLETION_STATUS_KHR)))await new Promise(r=>setTimeout(r,30));
+  for(const{p,s,u}of progs){if(!gl.getProgramParameter(p,gl.LINK_STATUS)){say('The fire will not light on this graphics card.');throw Error(gl.getProgramInfoLog(p)+s.map(x=>gl.getShaderInfoLog(x)))}
+    const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name.replace('[0]','')]={l:gl.getUniformLocation(p,a.name),t:a.type}}}};
+const use=(P,vals)=>{gl.useProgram(P.p);let unit=0;for(const k in vals){const u=P.u[k];if(!u)continue;const v=vals[k];
+  if(u.t===gl.SAMPLER_2D){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,v.t||v);gl.uniform1i(u.l,unit++)}
+  else if(u.t===gl.FLOAT)gl.uniform1f(u.l,v);else if(u.t===gl.FLOAT_VEC2)gl.uniform2fv(u.l,v);else if(u.t===gl.FLOAT_VEC3)gl.uniform3fv(u.l,v);else gl.uniform4fv(u.l,v)}};
+const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+const bindTex=t=>{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t)};
+const tex=()=>{const t=gl.createTexture();bindTex(t);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t};
+const F={r:[gl.R16F,gl.RED],g:[gl.RG16F,gl.RG],a:[gl.RGBA16F,gl.RGBA]};
+const tgt=(w,h,f='a',eight)=>{const t=tex();if(eight)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);else gl.texImage2D(gl.TEXTURE_2D,0,F[f][0],w,h,0,F[f][1],gl.HALF_FLOAT,null);
+  const b=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,b);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);return{t,b,w,h}};
+const dbl=(...a)=>({x:tgt(...a),y:tgt(...a),swap(){const t=this.x;this.x=this.y;this.y=t}});
+const into=T=>{gl.bindFramebuffer(gl.FRAMEBUFFER,T?T.b:null);gl.viewport(0,0,T?T.w:cv.width,T?T.h:cv.height)};
+const draw=(T,P,v)=>{gl.bindVertexArray(vao);into(T);use(P,v);gl.drawArrays(gl.TRIANGLES,0,3)};
+const blend=on=>{if(on){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}else gl.disable(gl.BLEND)};
+const mips=t=>{bindTex(t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.generateMipmap(gl.TEXTURE_2D)};
+const fromCanvas=(t,c)=>{bindTex(t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)};
+
+// ============ fluid: two flat planes of fire, one behind the logs and one in front ============
+const P={};
+P.adv=prog(HEAD+`uniform sampler2D uV,uX;uniform float dt;void main(){o=texture(uX,uv-dt*texture(uV,uv-.5*dt*texture(uV,uv).xy/D).xy/D);}`);
+// MacCormack correction: advect there and back, then undo half the error. Keeps wisps sharp.
+const MAC=`vec4 mac(sampler2D x0,sampler2D x1,sampler2D x2,sampler2D V,float dt){
+ vec2 b=uv-dt*texture(V,uv-.5*dt*texture(V,uv).xy/D).xy/D;ivec2 z=textureSize(x0,0),c=ivec2(floor(b*vec2(z)-.5));vec4 lo=vec4(1e3),hi=vec4(-1e3);
+ for(int j=0;j<2;j++)for(int i=0;i<2;i++){vec4 k=texelFetch(x0,clamp(c+ivec2(i,j),ivec2(0),z-1),0);lo=min(lo,k);hi=max(hi,k);}
+ return clamp(texture(x1,uv)+.5*(texture(x0,uv)-texture(x2,uv)),lo,hi);}
+`;
+P.mac=prog(HEAD+MAC+`uniform sampler2D uV,uX,uX1,uX2;uniform float dt;void main(){vec2 p=w2(uv),e=vec2(.014,0);if(sol(p)){o=vec4(0);return;}
+ o=(sol(p+e)||sol(p-e)||sol(p+e.yx)||sol(p-e.yx)?texture(uX1,uv):mac(uX,uX1,uX2,uV,dt))*(1.-.2*dt);}`); // plain advection beside the brickwork
+P.sca=prog(HEAD+MAC+WOOD+`uniform sampler2D uV,uX,uX1,uX2,uSrc,uO;uniform float dt,t,uF,uSeed,uCut,uLet;uniform vec3 uMt;
+// r = temperature rise (1 = 1100 K), g = unburnt fuel, b = smoke, a = oxygen used up
+void main(){vec2 p=w2(uv);if(sol(p)){o=vec4(0);return;}
+ vec4 s=mac(uX,uX1,uX2,uV,dt);
+ s*=1.-min(.5,dt*max(texture(uO,uv).x,0.));                                    // air drawn in from the room thins, cools and freshens what it meets
+ float ox=1.-s.a,b=min(s.g,(1.05+1.5*s.g)*1.25*smoothstep(.02,.55,ox)*dt);      // no oxygen, no burning
+ s.g-=b;s.r+=b*1.5;s.a+=b*.9;s.b+=b*(.22+1.6*(1.-ox)*(1.-ox));
+ s.r-=dt*((s.g>.01?.5:1.5)*s.r+2.2*s.r*s.r*s.r*s.r);s.b*=1.-.5*dt;
+ float src=0.;
+ for(int i=0;i<${ML};i++){if(float(i)>=uNL)break;if(uM[i].w<=.003)continue;vec2 q=lg(i,p);float hl=uL[i].w,fi=uN[i].z+uSeed;if(abs(q.x)>hl+.12||abs(q.y)>.18)continue;
+  vec4 w=wd(i,q.x/(2.*hl)+.5);vec2 c=vec2(q.x-clamp(q.x,-hl*.95,hl*.95),q.y);float d=length(c)-w.r;
+  float n=ns(vec2(q.x*13.+fi*7.3,t*1.4+fi*3.1))*.6+ns(vec2(q.x*34.-t*.6,t*3.6+fi))*.4;
+  float lobe=n*pow(min(w.b,1.),.3)-uCut;                                // tongues with rounded roots
+  float streak=.40+.85*ns(vec2(q.x*72.+fi*5.,t*7.))*ns(vec2(q.x*23.-fi,t*3.+9.))*1.6;
+  float pw=max(w.b/1.3,1.);                                                // paper gives off far more gas from the same surface, so its flame stands further off
+   src=max(src,min(pow(pw,.12),1.3)*smoothstep(0.,.22,lobe-abs(d-.004)*9./min(pow(pw,.35),2.))*smoothstep(-.5,.6,(rt(uL[i].z)*c).y/max(w.r,.01))*min(streak,1.15));}
+ src*=uF;
+ src=max(src,uLet*texture(uSrc,uv).r*(.55+.6*ns(vec2(p.x*46.,p.y*46.-t*4.))));
+ if(uMt.z>0.){vec2 m=(p-uMt.xy-vec2(0,.006))*vec2(1.,.62);src=max(src,uMt.z*smoothstep(.0115,.003,length(m)));}
+ s.g=max(s.g,src);s.r=max(s.r,min(src*1.3,.5));o=clamp(s,0.,3.);}`);
+// Above the throat the gas simply moves at the speed the chimney gives it. Setting that all the way down the flue, not only at the top, means the
+// pull arrives at the fire at full strength instead of fading on the way.
+const FLUE=`uniform float uVf;vec2 draw(vec2 v,vec2 p){return mix(v,vec2(0.,uVf*.1125/fw(p.y)),smoothstep(.98,1.12,p.y));}
+`;
+P.curl=prog(HEAD+`uniform sampler2D uV;uniform vec2 px;void main(){float a=texture(uV,uv+vec2(px.x,0)).y-texture(uV,uv-vec2(px.x,0)).y,b=texture(uV,uv+vec2(0,px.y)).x-texture(uV,uv-vec2(0,px.y)).x;o=vec4((a-b)/(2.*px.x*D.x),0,0,1);}`);
+P.force=prog(HEAD+FLUE+`uniform sampler2D uV,uS,uC,uO;uniform vec2 px;uniform float dt,t;uniform vec4 uPoke;
+vec2 n2(vec2 p){return vec2(ns(p),ns(p+37.))-.5;}
+void main(){vec2 p=w2(uv);if(sol(p)){o=vec4(0);return;}vec2 v=texture(uV,uv).xy*(1.-min(.5,dt*max(texture(uO,uv).x,0.)));vec4 s=texture(uS,uv);
+ v.y+=dt*(10.5*s.r-.5*s.b);
+ float l=abs(texture(uC,uv-vec2(px.x,0)).x),r=abs(texture(uC,uv+vec2(px.x,0)).x),b=abs(texture(uC,uv-vec2(0,px.y)).x),u=abs(texture(uC,uv+vec2(0,px.y)).x),c=texture(uC,uv).x;
+ vec2 g=vec2(r-l,u-b);g/=length(g)+1.;v+=dt*5.*px.x*D.x*clamp(c,-120.,120.)*vec2(g.y,-g.x);
+ v+=dt*smoothstep(.02,.35,s.r)*(vec2(17.,7.)*n2(vec2(p.x*8.,p.y*7.-t*6.))+vec2(20.,9.)*n2(vec2(p.x*21.+9.,p.y*17.-t*13.))+vec2(15.,8.)*n2(vec2(p.x*47.,p.y*36.-t*25.)));
+ vec2 k=p-uPoke.xy;v+=uPoke.zw*exp(-dot(k,k)*160.);
+ o=vec4(draw(clamp(v,-8.,8.),p),0,1);}`);
+// The opening. uO is air arriving from the room per second and per unit volume: pressure below the room's pulls it in through the
+// arch, pressure above pushes smoke out. The chimney sets the speed at the top; everything else follows from the pressure.
+const OPEN=`const float KO=28.;float ko(float p){return p>0.?KO*.35:KO;} // the fire sits at the back, so gas finds its way out of the front less easily than air finds its way in
+float slow(float S,float dt){return 1.+dt*abs(S)*.55;}
+`;
+P.div=prog(HEAD+OPEN+`uniform sampler2D uV,uS,uO;uniform vec2 px;uniform float uVf,dt;void main(){vec2 h=2.*px*D,p=w2(uv);float a=texture(uV,uv+vec2(px.x,0)).x-texture(uV,uv-vec2(px.x,0)).x,b=(uv.y>1.-px.y?uVf:texture(uV,uv+vec2(0,px.y)).y)-(uv.y<px.y?0.:texture(uV,uv-vec2(0,px.y)).y),S=texture(uO,uv).x;
+ o=vec4(a/h.x+b/h.y-3.5*min(texture(uS,uv).g,1.)-S/slow(S,dt),0,0,1);}`);
+const NB=`float g(vec2 u,float c){if(u.x<0.||u.x>1.||u.y>1.||sol(w2(u)))return c;return texture(uP,u).x;}
+`;
+P.jac=prog(HEAD+OPEN+`uniform sampler2D uP,uD;uniform vec2 px;`+NB+`void main(){float c=texture(uP,uv).x,h=px.x*D.x;o=vec4((g(uv+vec2(px.x,0),c)+g(uv-vec2(px.x,0),c)+g(uv+vec2(0,px.y),c)+g(uv-vec2(0,px.y),c)-texture(uD,uv).x*h*h)/(arch(w2(uv))?4.+ko(c)*h*h:4.),0,0,1);}`);
+P.air=prog(HEAD+OPEN+`uniform sampler2D uP,uO;uniform float dt;void main(){vec2 p=w2(uv);float S=texture(uO,uv).x,P=texture(uP,uv).x;o=vec4(arch(p)&&!sol(p)?clamp((S-ko(P)*P)/slow(S,dt),-8.,8.):0.,0,0,1);}`);
+P.grad=prog(HEAD+FLUE+`uniform sampler2D uP,uV;uniform vec2 px;`+NB+`void main(){if(sol(w2(uv))){o=vec4(0);return;}if(uv.y>1.-px.y){o=vec4(0,uVf,0,1);return;}float c=texture(uP,uv).x;vec2 h=2.*px*D;o=vec4(texture(uV,uv).xy-vec2(g(uv+vec2(px.x,0),c)-g(uv-vec2(px.x,0),c),g(uv+vec2(0,px.y),c)-g(uv-vec2(0,px.y),c))/h,0,1);o.xy=draw(o.xy,w2(uv));}`);
+
+// A wood flame is glowing soot seen through its own depth: thin wisps are dim and red, thick parts bright and yellow.
+// The blurred copies of the fuel field stand in for how deep the flame is at each point.
+const FLAME=`vec3 flame(sampler2D X,vec2 u){vec4 s=textureLod(X,u,0.);float n1=textureLod(X,u,1.6).g,n3=textureLod(X,u,3.4).g;
+ float Y=mix(s.g,n1,.45)*2.,b=smoothstep(.02,.55,n1*2.)*(.10+.80*Y)*(.40+.75*smoothstep(.0,.30,n3)),k=b*(.36+.69*smoothstep(.10,.65,s.r));
+ return vec3(2.6,.70,.07)*k*k+vec3(1.35,.23,.016)*k*.50+vec3(2.2,1.5,.46)*pow(min(k,1.2),4.)*.46+vec3(.01,.05,.22)*b*smoothstep(.45,.2,s.r)*.8;}
+`;
+P.vis=prog(HEAD+`uniform sampler2D uX;void main(){o=texture(uX,uv);}`);
+P.glow=prog(HEAD+FLAME+`uniform sampler2D uS,uS2;void main(){o=vec4(flame(uS,uv)+flame(uS2,uv),1);}`);
+P.probe=prog(HEAD+FLAME+`uniform sampler2D uS,uS2,uVa,uVb,uOa,uOb;void main(){float r=max(texture(uS,uv).r,texture(uS2,uv).r);o=vec4(clamp(r/1.2,0.,1.),clamp(max(flame(uS,uv).r,flame(uS2,uv).r)*.5,0.,1.),clamp(max(length(texture(uVa,uv).xy),length(texture(uVb,uv).xy))/8.,0.,1.),clamp(.5+(texture(uOa,uv).x+texture(uOb,uv).x)*.5*${DEEP}/2.4,0.,1.));}`);
+
+// ============ picture ============
+const CAM=`uniform vec3 uCam;uniform vec2 uRes;vec2 wp(){return (uv*uRes-uCam.xy)/uCam.z;}
+`;
+P.in=prog(HEAD+FLAME+CAM+`uniform sampler2D uS,uG;uniform float t,uBed,uPile;
+vec3 brick(vec2 q){q/=vec2(.19,.062);float r=floor(q.y);q.x+=.5*mod(r,2.);vec2 f=fract(q),i=vec2(floor(q.x),r);
+ float e=ns(q*vec2(14.,5.))*.035,m=smoothstep(0.,.05,min(f.x,1.-f.x)*2.-e)*smoothstep(0.,.16,min(f.y,1.-f.y)*2.-e*2.);
+ vec3 c=vec3(.36,.155,.095)*(.5+.65*h1(i))*(.6+.7*fb(q*vec2(9.,4.)));return mix(vec3(.09,.075,.065)*(.6+.6*fb(q*9.)),c,m);}
+void main(){vec2 p=wp();vec3 c;vec2 u=u2(p);bool in_=u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.;
+ vec3 em=vec3(1.,.21,.03)*uBed;
+ vec3 L=textureLod(uG,vec2(.5,.25),4.).rgb*1.5+textureLod(uG,vec2(.5,.1),4.).rgb+em*.2;
+ vec4 q=in_?texture(uS,u):vec4(0);
+ // heat shimmer bends the brickwork behind
+ vec2 w=p;if(in_)w+=.010*(vec2(texture(uS,u+vec2(.006,0)).r-texture(uS,u-vec2(.006,0)).r,texture(uS,u+vec2(0,.005)).r-texture(uS,u-vec2(0,.005)).r));
+ float s=clamp((abs(w.x)-.31)/.17,0.,1.),y=.42+(w.y-.42)/mix(1.,1.45,s);
+ if(y<.075){c=vec3(.13,.11,.1)*(.5+fb(w*50.));}
+ else{c=s>0.?brick(vec2(s*.24+.05,y))*.75:brick(vec2(w.x+.02,y));
+  // soot, in the V a fire leaves on the wall behind it
+  float V=abs(w.x)-(.10+.42*(w.y-.12))+.09*(fb(w*vec2(9.,5.))-.5);c*=mix(.30,1.,smoothstep(-.10,.10,V));}
+ vec2 d=p-vec2(0,.27);c*=(L*(.52/(1.+8.*dot(d,d)))+vec3(.050,.038,.028))*(1.-.55*smoothstep(.45,.8,p.y))*(s>0.?1.15:1.);
+ // ember bed: lumps of glowing charcoal under a skin of ash
+ vec2 cq=p*vec2(30.,36.)+.7*vec2(fb(p*30.),fb(p*30.+9.));vec3 vc=vor(cq);float bh=(.060+.045*(1.-p.x*p.x*9.))*uPile+.022*(.5-vc.x);
+ if(p.y<bh&&abs(p.x)<.335){float pu=.55+.75*ns(vec2(vc.z*50.,t*.32+vc.z*9.)),gap=pow(smoothstep(.42,.0,vc.y-vc.x),1.8),lum=smoothstep(.75,.1,vc.x),dp=smoothstep(bh,bh-.085,p.y);
+  c=mix(vec3(.035,.031,.030),vec3(.24,.215,.20),smoothstep(.50,.95,fb(p*70.)+.35*lum-.45*dp))*(.15+.6*lum)*(L*.42*(1.-.6*dp)+.03);
+  float hz=smoothstep(.30,.70,fb(p*vec2(16.,20.)+vec2(t*.03,0)));                    // hot and cool patches
+  c+=vec3(2.2,.30,.020)*uBed*pu*(gap*(.15+.55*dp)*(.2+hz)+.50*pow(dp,1.2)*hz*(.3+.7*fb(p*75.)))+vec3(1.0,.42,.07)*uBed*pow(gap,2.)*dp*hz*pu*.5;}
+ // flames behind the logs
+ float sm=1.-exp(-q.b*1.5);c=mix(c,vec3(.115,.105,.10)*(L*.55+vec3(.16,.13,.11)),sm*.75);c+=in_?flame(uS,u):vec3(0);
+ o=vec4(c,1);}`);
+// What lies in the grate: find the nearest surface at each point, then shade it. Wood and tinder are separate programs, so the graphics driver can build them side by side.
+const PICK=CAM+WOOD+`uniform sampler2D uG;uniform float t,uBed,uPile;int H=-1;float hd=1e3,r=0.,v=0.;vec2 g;vec4 k4;
+void pick(vec2 p){
+ for(int i=0;i<${ML};i++){if(float(i)>=uNL)break;vec2 z=lg(i,p);float hl=uL[i].w;if(abs(z.x)>hl+.065||abs(z.y)>.09)continue;
+  z.y-=(sin(uN[i].z*9.)*.022)*hl*(1.-z.x*z.x/(hl*hl))*2.;                                    // no log is quite straight
+  vec4 w=wd(i,z.x/(2.*hl)+.5);float fi=uN[i].z,mx=uN[i].x+z.x*uN[i].y;
+  float R=w.r*(1.+(.20+.30*smoothstep(.7,1.,w.g))*(ns(vec2(mx*(13.+20.*step(.9,w.g)),fi))-.5)+.07*(ns(vec2(mx*60.,fi+sign(z.y)*4.))-.5))*(1.-.22*smoothstep(.014,-.002,hl-abs(z.x))),V=z.y/R;if(abs(V)>=1.&&uN[i].w<8.)continue;
+  float kd=floor(uN[i].w*.25),fl=mod(uN[i].w,4.);
+  if(kd>1.5&&kd<2.5){vec2 an=normalize(z+1e-5);R=w.r*(.98+.30*(ns(an*2.2+fi)-.5)+.22*(abs(ns(an*5.+fi)-.5)*2.-.4));V=length(vec2(max(abs(z.x)-hl,0.),z.y))/R;if(V>=1.)continue;} // a crumpled ball
+  float nz=sqrt(1.-V*V),bk=z.x<0.?mod(fl,2.):floor(fl*.5);if(abs(z.x)>hl+abs(uM[i].z)*R*nz+bk*.028*(ns(vec2(V*2.6+fi,fi))+.6*ns(vec2(V*9.,fi+5.))-.9))continue; // broken ends are ragged
+  float dp=uM[i].x+z.x*uM[i].y-nz*R;if(dp<hd){hd=dp;H=i;g=z;r=R;v=V;k4=w;}}
+ vec2 cq=p*vec2(30.,36.)+.7*vec2(fb(p*30.),fb(p*30.+9.));vec3 vc=vor(cq);float bh=(.060+.045*(1.-p.x*p.x*9.))*uPile+.022*(.5-vc.x);
+ if(p.y<bh&&abs(p.x)<.335&&hd>(p.y-bh)/${KZ}+${ZB-KZ*.055})H=-1;} // buried in the embers
+vec2 near(vec2 p){ // how shut in this point is by its neighbours, and how close they are
+   float ao=1.,nk=0.;for(int j=0;j<${ML};j++){if(float(j)>=uNL)break;if(j==H)continue;vec2 z=lg(j,p);float hj=uL[j].w,R=wd(j,z.x/(2.*hj)+.5).r,zx=clamp(z.x,-hj,hj),dj=length(vec2(z.x-zx,z.y))-R;
+    ao*=1.-.58*smoothstep(.035,0.,dj)*smoothstep(.03,-.02,uM[j].x+zx*uM[j].y-R-hd);nk=max(nk,smoothstep(.028,0.,dj));}
+ return vec2(ao,nk);}
+vec3 lamp(vec3 N,vec2 p){vec3 em=vec3(1.,.21,.03)*uBed,L=textureLod(uG,vec2(.5,.25),4.).rgb*1.5+textureLod(uG,vec2(.5,.1),4.).rgb+em*.2;
+   return vec3(.20,.155,.11)*(.25+.75*N.z)*(.70+.30*N.y)+L*(.06+.50*max(0.,dot(N,normalize(vec3(-p.x*2.,.85,.35))))+.14*N.z)+em*(.9*max(0.,-N.y)+.12);}
+`;
+P.wood=prog(HEAD+PICK+`void main(){vec2 p=wp();pick(p);if(H<0||uN[H].w>=8.)discard;vec3 c;
+   float hl=uL[H].w,e=uM[H].z,es=e<0.?-1.:1.,fi=uN[H].z*7.,mx=uN[H].x+g.x*uN[H].y,nz=sqrt(1.-v*v),ch=k4.g,th=asin(v)*sign(uN[H].y);mat2 Rm=rt(uL[H].z);
+   float kd=floor(uN[H].w*.25),fl=mod(uN[H].w,4.),bl=mod(fl,2.),br=floor(fl*.5),bk=fb(vec2(mx*24.,th*9.)+fi),rg=ns(vec2(mx*9.+fi,th*13.+2.*ns(vec2(mx*20.,fi))));
+   float cm=clamp(ch*1.6+bk*.5-.35,0.,1.);
+   float pl=smoothstep(.10,.32,abs(ns(vec2(mx*16.+fi,th*7.+3.*ns(vec2(mx*11.,th*2.+fi))))-.5)*2.);      // bark splits into plates
+   vec3 a=mix(mix(vec3(.26,.175,.115),vec3(.22,.19,.16),smoothstep(.4,.7,fb(vec2(mx*7.,th)+fi)))*(.15+.45*bk+.55*rg)*(.35+.75*pl),vec3(.030,.027,.027)*(.5+bk),cm);
+   vec3 k=vor(vec2(mx*58.+fi,th*4.4)+1.1*(vec2(fb(vec2(mx,th*.05)*70.),fb(vec2(mx,th*.05)*70.+20.))-.5));float crack=smoothstep(.12,.0,k.y-k.x);
+   if(kd>.5&&kd<1.5)a=mix(vec3(.66,.45,.26)*(.55+.35*ns(vec2(mx*9.+fi,th*9.))+.35*ns(vec2(mx*40.,th*26.+fi))),vec3(.028,.025,.025)*(.5+bk),smoothstep(.12,.42,ch+(bk-.5)*.35)); // split pine
+   a*=1.-.6*crack*cm;
+   a=mix(a,vec3(.30,.275,.26),cm*smoothstep(.55,.95,ch)*smoothstep(.48,.80,fb(vec2(mx,th*.05)*62.+fi)+.25*v)*.55); // ash
+   float sl=(wd(H,(g.x+.01)/(2.*hl)+.5).r-wd(H,(g.x-.01)/(2.*hl)+.5).r)/.02;
+   vec3 N=vec3((k.x-.4)*.5*cm-sl,v+(bk-.5)*.7,nz+.15);
+   vec2 e2=vec2((g.x*es-hl)/max(abs(e)*r,1e-4),v);bool cap=(es<0.?bl:br)<.5&&g.x*es>0.&&dot(e2,e2)<1.;
+   if(cap){float rr=length(e2);a=mix(vec3(.62,.42,.24)*(.7+.3*sin(rr*30.+bk*5.)),vec3(.045,.036,.034),clamp(ch*1.4+rr*.3-.1,0.,1.));N=vec3(es*.5,0.,.85);crack=0.;}
+   N.xy=Rm*N.xy;N=normalize(N);vec2 nr=near(p);float ao=nr.x,nk=nr.y;vec3 li=lamp(N,p);
+   c=a*li*ao*(cap?1.:mix(.30,1.12,smoothstep(0.,.85,nz)));
+   float vs=v*Rm[0].x,hot=k4.a*smoothstep(.15,.6,ch),pu=.3+1.*ns(vec2(mx*11.+fi,t*.45+v)),pt=smoothstep(.46,.74,fb(vec2(mx*12.+fi,v*1.8)));
+   if(!cap)c+=vec3(2.6,.42,.035)*hot*pu*((crack*.9+.10)*pt*(.25+.75*smoothstep(.7,-.7,vs))+.34*smoothstep(-.30,-1.,vs)*(.3+bk)
+    +nk*(.10+crack*.5)*smoothstep(.3,.8,ch)                                                      // logs that face each other keep each other glowing
+    +smoothstep(.024,.010,r)*(.15+.6*bk)*smoothstep(.6,.9,ch)                                    // a neck about to give way
+    +(g.x<0.?bl:br)*smoothstep(.035,0.,hl-abs(g.x))*(.25+.7*bk));                                // and a freshly broken end
+ o=vec4(c,1);}`);
+P.tind=prog(HEAD+PICK+`void main(){vec2 p=wp();pick(p);if(H<0||uN[H].w<8.)discard; // newspaper, all facets and lines of print; or a white block of firelighter
+   float fi=uN[H].z*7.,ch=k4.g,kd=floor(uN[H].w*.25),bk=fb(g*40.+fi),nz=sqrt(max(0.,1.-v*v));vec3 a,N;
+    vec3 q3=vor(g*(kd<2.5?44.:90.)+fi*3.);float tu=q3.z*6.28,pr=.72+.28*smoothstep(.35,.6,fract(dot(g,vec2(cos(tu),sin(tu)))*150.))*1.,burn=smoothstep(.10,.50,ch+(fb(g*50.+fi)-.5)*.5);
+    a=kd<2.5?vec3(.66,.63,.55)*pr*(.5+.7*q3.z)*(.6+.4*smoothstep(.0,.16,q3.y-q3.x)):vec3(.72,.70,.64)*(.8+.3*bk);a=mix(a,vec3(.022,.020,.022)*(.4+bk),burn);
+    N=vec3(g/r*.9+.8*vec2(cos(tu),sin(tu))*(.3+.5*q3.z),.7);
+   N=normalize(N);vec2 nr=near(p);vec3 c=a*lamp(N,p)*nr.x*mix(.30,1.12,smoothstep(0.,.85,nz));
+   if(kd<2.5)c+=vec3(3.,.62,.06)*min(k4.b,1.3)*smoothstep(.10,.0,abs(ch+(fb(g*50.+fi)-.5)*.5-.42))*(.5+bk);                          // the edge of the burn, creeping
+ o=vec4(c,1);}`);
+// the engineer's section: a slice through the firebox, drawn over the picture as the view fades in
+P.cut=prog(HEAD+CAM+WOOD+`uniform sampler2D uS,uS2,uSrc,uVa,uVb,uOa,uOb;uniform float uView,uTip,uVel;
+vec3 jet(float x){x=floor(clamp(x,0.,.999)*18.)/17.;return clamp(vec3(4.*x-2.,x<.5?4.*x:4.-4.*x,2.-4.*x),0.,1.);}
+void main(){vec2 p=wp(),u=u2(p);bool in_=u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.;vec3 g=vec3(0);vec4 q=in_?texture(uS,u):vec4(0);
+  if(in_){bool k=sol(p);float T=max(q.r,texture(uS2,u).r)*1100.,V=max(length(texture(uVa,u).xy),length(texture(uVb,u).xy));
+   g=k?vec3(.13)+.05*step(.5,fract((p.x+p.y)*32.)):jet(uVel>.5?V/6.:T/900.);
+   if(!k&&uVel>1.5){float a=clamp((texture(uOa,u).x+texture(uOb,u).x)*.5*${DEEP},-1.,1.);a=sign(a)*(floor(abs(a)*10.)+.5)/10.;g=arch(p)?(a>0.?mix(vec3(.05),vec3(.18,.68,1.),a):mix(vec3(.05),vec3(1.,.38,.06),-a)):vec3(.05);g+=vec3(.34)*smoothstep(150.,900.,T);}
+   if(sol(p)!=sol(p+vec2(.004,0))||sol(p)!=sol(p-vec2(.004,0)))g=vec3(1);
+   vec2 ce=p/.0125,cf=fract(ce),pc=(floor(ce)+.5)*.0125;float ob=0.;                              // the wood as blocks on a 12.5 mm grid, which vanish as they burn away
+   for(int i=0;i<${ML};i++){if(float(i)>=uNL)break;vec2 z=lg(i,pc);float hl=uL[i].w;if(abs(z.x)<hl+.006&&abs(z.y)<max(wd(i,z.x/(2.*hl)+.5).r,.0063))ob=1.;}
+   if(ob>.5)g=mix(vec3(.25,.16,.1),vec3(.50,.36,.24),step(.86,max(cf.x,cf.y)));
+   g=mix(g,vec3(.92),step(.5,texture(uSrc,u).g));
+   if(uVel<.5&&uTip>.2&&abs(p.y-uTip)<.002&&abs(p.x)<.42&&fract(p.x*24.)<.6)g=vec3(1);}
+ o=vec4(g*g*1.5,1.)*uView;}`);
+P.front=prog(HEAD+FLAME+CAM+`uniform sampler2D uS2,uG;uniform float uView;void main(){vec2 u=u2(wp());if(u.x<0.||u.x>1.||u.y<0.||u.y>1.)discard;vec3 f=flame(uS2,u)*(1.-uView);float sm=(1.-exp(-texture(uS2,u).b*1.2))*.6*(1.-uView);vec3 L=textureLod(uG,vec2(.5,.25),4.).rgb;
+ o=vec4(f+vec3(.115,.105,.10)*(L*.8+vec3(.16,.13,.11))*sm,max(clamp(f.r*.22,0.,.5),sm));}`);
+P.scene=prog(HEAD+CAM+`uniform sampler2D uA,uH,uG;uniform float t,uView,uBed;uniform vec4 uCd;uniform vec3 uClk;
+float cd(vec2 p,vec2 c,float k){vec2 q=p-c;q.x+=(ns(vec2(t*2.2+k,q.y*14.))-.5)*q.y*.35;q.y-=.022;float w=.0088*smoothstep(-.022,-.006,q.y)*(1.-smoothstep(-.008,.036,q.y));return smoothstep(.0025,-.0015,abs(q.x)-w)*step(-.022,q.y)*step(q.y,.036);}
+float hand(vec2 q,float a,float l,float w){vec2 e=vec2(sin(a),cos(a));float k=clamp(dot(q,e),-l*.2,l);return smoothstep(.0014,-.0006,length(q-e*k)-w*(1.-.55*k/l));}
+void main(){vec2 p=wp();vec4 a=texture(uA,uv);vec2 px=1./uRes;
+ vec4 h=texture(uH,uv);float dx=texture(uH,uv+vec2(px.x,0)).r-texture(uH,uv-vec2(px.x,0)).r,dy=texture(uH,uv+vec2(0,px.y)).r-texture(uH,uv-vec2(0,px.y)).r,k0=uCam.z*.0105;
+ vec3 n=normalize(vec3(-dx*k0,-dy*k0,1));vec3 al=pow(a.rgb/max(a.a,.001),vec3(2.2));
+ vec2 cq=p-vec2(0,1.352);float hd=max(hand(cq,uClk.x,.036,.0034),hand(cq,uClk.y,.056,.0026));al=mix(al,vec3(.01),hd);al=mix(al,vec3(.5,.02,.01),hand(cq,uClk.z,.058,.0009));
+ vec3 c=al*vec3(.034,.032,.046);
+ for(int j=0;j<4;j++)for(int i=0;i<2;i++){vec2 u=vec2(.4+.2*float(i),.06+.12*float(j));vec3 e=textureLod(uG,u,2.5).rgb+vec3(1.,.25,.04)*uBed*(j==0?.35:0.);
+  vec3 l=vec3(w2(u)-p,.22);float d2=dot(l,l);l/=sqrt(d2);float df=max(dot(n,l),0.);vec3 hv=normalize(l+vec3(0,0,1));
+  c+=e*(al*df*.15+h.g*pow(max(dot(n,hv),0.),50.)*.17)/(d2+.08);}
+ for(int k=0;k<2;k++){vec2 q=k==0?uCd.xy:uCd.zw;float fl=.8+.3*ns(vec2(t*4.,float(k)*9.));vec3 l=vec3(q+vec2(0,.03)-p,.12);float d2=dot(l,l);l/=sqrt(d2);
+  c+=vec3(1.,.66,.32)*fl*(al*max(dot(n,l),0.)*.026/(d2+.02)+.0011/(d2+.012));
+  float f=cd(p,q,float(k)*5.);c+=f*vec3(3.,1.9,.7)*smoothstep(-.012,.012,p.y-q.y)+f*vec3(.2,.3,.9)*.3;}
+ float al2=a.a*(1.-uView*.97);o=vec4(c*al2,al2);}`);
+// the letter: a sheet that tumbles, curls as it chars, and sinks as its foot burns away
+const LV=`#version 300 es
+layout(location=0)in vec2 a;layout(location=1)in vec2 b;layout(location=2)in vec3 c;uniform vec3 uCam;uniform vec2 uRes;uniform float uSim;out vec2 k;out vec3 N;out vec2 wpos;
+void main(){k=b;N=c;wpos=a;vec2 s=uSim>.5?vec2(a.x/${DW}+.5,a.y/${DH}):(a*uCam.z+uCam.xy)/uRes;gl_Position=vec4(s*2.-1.,0,1);}`;
+const LH=HEAD.replace('in vec2 uv;','in vec2 k;in vec3 N;in vec2 wpos;')+`uniform sampler2D uBurn;
+float hole(vec4 b){return smoothstep(.40,.56,b.b+(ns(k*vec2(26.,36.))-.5)*.55+(ns(k*vec2(80.,110.))-.5)*.25);}
+vec4 bn(){return texture(uBurn,k+(vec2(ns(k*vec2(19.,27.)),ns(k*vec2(19.,27.)+9.))-.5)*.06+(vec2(ns(k*vec2(60.,85.)),ns(k*vec2(60.,85.)+9.))-.5)*.02);}
+`;
+P.let=prog(LH+`uniform sampler2D uInk,uG;uniform float t,uBed,uView,uK;void main(){vec4 b=bn();float A=(1.-hole(b))*(1.-uView);
+ vec3 pa=pow(texture(uInk,k).rgb,vec3(2.2));float sc=smoothstep(.10,.95,b.a),bu=smoothstep(.72,.25,b.r);
+ pa*=mix(vec3(1),vec3(.42,.20,.075),smoothstep(0.,.5,sc));pa=mix(pa,vec3(.030,.016,.010),smoothstep(.5,1.,sc));pa=mix(pa,vec3(.020,.019,.021)*(.5+fb(k*40.)),bu);
+ vec3 n=normalize(N);if(n.z<0.)n=-n;vec3 L=textureLod(uG,vec2(.5,.22),3.5).rgb*.85+vec3(.5,.3,.18)*.16;
+ float df=.22+.5*max(0.,dot(n,normalize(vec3(-wpos.x,-.75,.55))))+.25*n.z;
+ vec3 c=pa*mix(vec3(.80,.76,.72)*(.45+.55*n.z),L*df,uK);
+ c+=pa*textureLod(uG,u2(wpos),1.5).rgb*.13*(1.-bu)*uK;                       // light through the page
+ float ed=b.g;c+=vec3(3.0,.72,.08)*smoothstep(.25,1.,ed)*1.2+vec3(2.4,.36,.03)*bu*pow(ns(k*vec2(55.,78.)+vec2(t*.5,t*.9)),5.)*(1.-b.b)*3.;
+ o=vec4(c*A,A);}`,LV);
+P.lsrc=prog(LH+`void main(){vec4 b=bn();float a=1.-hole(b);o=vec4(smoothstep(.0,.45,b.g),b.r*a,0,1);}`,LV);
+// sparks, ash and words share one bendy ribbon, drawn once per item
+P.bits=prog(`#version 300 es
+precision highp float;uniform sampler2D uAt;uniform float t;in vec2 q;flat in float kd,ph;flat in vec4 col,box;out vec4 o;
+float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y);}
+void main(){
+ if(kd<.5){float m=(1.-q.y*q.y)*(1.-q.x*q.x);o=vec4(col.rgb*m*m,0);}
+ else if(kd<1.5){vec2 u=mix(box.xy,box.zw,q*.5+.5);float g=textureLod(uAt,u,0.).a,h=textureLod(uAt,u,3.2).a;o=vec4(col.rgb*(g+.10*h),max(g*.9,min(1.,h*1.3)*.72)*col.a);}
+ else if(kd>3.5){float m=smoothstep(1.,.1,length(q)+.8*(ns(q*1.7+ph*9.+t*.12)-.5));o=vec4(col.rgb,1.)*m*col.a;}
+ else if(kd>2.5){float u=q.x*.5+.5,e=ph*.62,n=sqrt(max(0.,1.-q.y*q.y));if(u<e*.35)discard;                        // a long match, burning back from its head
+  vec3 c=mix(vec3(.03),col.rgb*(.4+.8*n),smoothstep(e,e+.07,u));if(ph<.12)c=mix(vec3(.45,.05,.03)*n,c,smoothstep(.02,.03,u));c+=vec3(2.,.5,.05)*smoothstep(.05,.0,abs(u-e));o=vec4(c,1);}
+ else{float r=length(q)+.7*(ns(q*2.4+ph*9.)-.5),m=smoothstep(.75,.62,r),e=smoothstep(.35,.7,r);o=vec4((vec3(.018)+col.rgb*(.12+e*ns(q*5.+ph)))*m,m);}
+}`,`#version 300 es
+layout(location=0)in vec2 a;layout(location=1)in vec4 i0;layout(location=2)in vec4 i1;layout(location=3)in vec4 i2;layout(location=4)in vec4 i3;uniform vec3 uCam;uniform vec2 uRes;out vec2 q;flat out float kd,ph;flat out vec4 col,box;
+void main(){float l=max(length(i0.zw),1e-5);vec2 T=i0.zw/l,N=vec2(-T.y,T.x);vec2 p=i0.xy+T*a.x*max(l,.8/uCam.z)+N*(a.y*max(i1.x,.8/uCam.z)+i1.w*sin(a.x*2.4+i1.z));q=a;kd=i1.y;ph=i1.z;col=i2;box=i3;gl_Position=vec4((p*uCam.z+uCam.xy)/uRes*2.-1.,0,1);}`);
+P.dn=prog(HEAD+`uniform sampler2D uT;uniform vec2 px;uniform float th;void main(){vec3 c=vec3(0);for(int i=0;i<4;i++)c+=texture(uT,uv+px*vec2(i%2==0?-1.:1.,i<2?-1.:1.)).rgb;c*=.25;o=vec4(min(max(c-th,0.),6.),1);}`);
+P.blur=prog(HEAD+`uniform sampler2D uT;uniform vec2 px;void main(){vec3 c=texture(uT,uv).rgb*.2;float w[5]=float[](.16,.115,.07,.037,.018);for(int i=0;i<5;i++)c+=(texture(uT,uv+px*(float(i)*1.6+1.2)).rgb+texture(uT,uv-px*(float(i)*1.6+1.2)).rgb)*w[i];o=vec4(c,1);}`);
+P.out=prog(HEAD+`uniform sampler2D uT,uB,uB2;uniform float t,uView,uEx;vec3 tm(vec3 c){return clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);}void main(){vec3 c=texture(uT,uv).rgb+(texture(uB,uv).rgb*.20+texture(uB2,uv).rgb*.20)*(1.-uView);
+ vec2 q=uv-.5;c*=1.-(1.-uView)*.55*dot(q,q)*1.6;c*=mix(uEx,1.15,uView);float hi=max(c.r,max(c.g,c.b))+1e-4;c=mix(mix(tm(c),c/hi*tm(vec3(hi)).r,.30),c,uView*.9); // keep the hue of bright things, so flame stays orange and brick stays brick
+ c=pow(clamp(c,0.,1.),vec3(1./2.2));c+=(h1(uv*917.+fract(t))-.5)/170.;o=vec4(c,1);}`);
+
+await built();
+const plane=()=>({vel:dbl(VW,VH,'g'),pre:dbl(VW,VH,'r'),air:dbl(VW,VH,'r'),sca:dbl(SW,SH)}),back=plane(),front=plane();
+const v1=tgt(VW,VH,'g'),v2=tgt(VW,VH,'g'),dv=tgt(VW,VH,'r'),cu=tgt(VW,VH,'r'),s1=tgt(SW,SH),s2=tgt(SW,SH),lsrc=tgt(288,384,'a',true),glow=tgt(64,64),visA=tgt(SW,SH),visB=tgt(SW,SH);
+const PW=48,PH=64,probe=tgt(PW,PH,'a',true);
+let hdr,b1,b2;
+const albT=tex(),hgtT=tex(),inkT=tex(),burnT=tex(),atT=tex();
+
+// ============ the room, painted once per size into colour and relief, then lit by the fire ============
+const cA=document.createElement('canvas'),cH=document.createElement('canvas');
+const CD=[-.46,1.395,.44,1.345];
+function paint(){
+  cA.width=cH.width=W;cA.height=cH.height=H;const A=cA.getContext('2d'),R=cH.getContext('2d');
+  let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  for(const c of[A,R]){c.setTransform(S,0,0,-S,OX,OY);c.lineCap='round';c.lineJoin='round'}
+  const hc=(h,g)=>`rgb(${clamp(h)*255|0},${g*255|0},0)`;
+  const pth=f=>{const p=new Path2D();f(p);return p},rect=(x,y,w,h,r=0)=>pth(p=>p.roundRect(x,y,w,h,r)),disc=(x,y,r)=>pth(p=>p.arc(x,y,r,0,7));
+  const fill=(p,col,h,g=0)=>{A.fillStyle=col;A.fill(p);R.fillStyle=typeof h==='number'?hc(h,g):h;R.fill(p)};
+  const line=(p,w,col,h,g=0)=>{A.lineWidth=R.lineWidth=w;A.strokeStyle=col;A.stroke(p);R.strokeStyle=hc(h,g);R.stroke(p)};
+  const slab=(x,y,w,h,col,z,g=0,b=.01,r=.002)=>{A.fillStyle=col;A.fill(rect(x,y,w,h,r));for(let i=0;i<6;i++){R.fillStyle=hc(z+i*.03,g);const k=b*i/6;R.fill(rect(x+k,y+k,w-2*k,h-2*k,r))}};
+  const shade=(p,dx,dy,bl,al=.55)=>{A.save();A.shadowColor=`rgba(0,0,0,${al})`;A.shadowBlur=bl*S;A.shadowOffsetX=dx*S;A.shadowOffsetY=-dy*S;A.fillStyle='#000';A.fill(p);A.restore()};
+  const cyl=(x,w,a,b,k=.5)=>{const g=R.createLinearGradient(x,0,x+w,0);for(let i=0;i<=12;i++){const u=i/12*2-1;g.addColorStop(i/12,hc(a+k*Math.sqrt(1-u*u),b))}return g};
+  const roll=(p,w,col,z,g)=>{A.lineWidth=w;A.strokeStyle=col;A.stroke(p);for(let i=0;i<16;i++){const u=i/16;R.lineWidth=w*Math.sqrt(1-u*u);R.strokeStyle=hc(z+.34*u,g);R.stroke(p)}};
+  // wallpaper: sprigs inside an ogee trellis
+  fill(rect(-6,-3,12,9),'#6e1f2b',.3);
+  for(let j=-2;j<15;j++)for(let i=-30;i<31;i++){const x=i*.17+(j%2?.085:0),y=j*.15;
+    line(pth(p=>{p.moveTo(x,y-.15);p.bezierCurveTo(x+.03,y-.10,x+.085,y-.08,x+.085,y);p.bezierCurveTo(x+.085,y+.08,x+.03,y+.10,x,y+.15)}),.004,'#83303a',.33,.06);
+    line(pth(p=>{p.moveTo(x,y-.15);p.bezierCurveTo(x-.03,y-.10,x-.085,y-.08,x-.085,y);p.bezierCurveTo(x-.085,y+.08,x-.03,y+.10,x,y+.15)}),.004,'#83303a',.33,.06);
+    line(pth(p=>{p.moveTo(x,y-.06);p.lineTo(x,y+.02)}),.0035,'#8d3942',.34);
+    for(const[a,l]of[[1.57,.034],[.75,.028],[2.39,.028],[.1,.022],[3.04,.022]]){const cx=x+Math.cos(a)*l*.9,cy=y+.012+Math.sin(a)*l*.9;fill(pth(p=>p.ellipse(cx,cy,l*.55,l*.24,a,0,7)),'#8d3942',.35,.08)}
+    for(const s of[-1,1])fill(pth(p=>p.ellipse(x+s*.016,y-.036,.017,.006,s*.6,0,7)),'#83303a',.34)}
+  // floor boards, skirting and hearth
+  for(let j=0;j<8;j++)slab(-6,-.09*(j+1),12,.088,j%2?'#6b4327':'#5e3a21',.3,.12,.004);
+  for(const x of[-6,1.0]){slab(x,0,5,.17,'#cfc1a6',.42,.1,.012);slab(x,.15,5,.02,'#dccfb6',.5,.15,.006)}
+  slab(-1.14,-.2,2.28,.2,'#4b4a4e',.35,.15,.02);
+  for(let i=0;i<14;i++)slab(-1.08+i*.1545,-.17,.15,.13,i%2?'#d8c7a0':'#1f6f6a',.4,.7,.012,.004);
+  // chimneypiece
+  shade(rect(-1,0,2,1.2),0,-.01,.05,.6);
+  slab(-1.0,0,2,1.14,'#d9ccb4',.4,.1);
+  for(const s of[-1,1]){const x=s<0?-.99:.77;slab(x,.0,.22,.12,'#d9ccb4',.5,.1,.012);slab(x+.02,.12,.18,.82,'#d9ccb4',.46,.1,.012);
+    for(let i=0;i<4;i++)line(pth(p=>{p.moveTo(x+.05+i*.04,.18);p.lineTo(x+.05+i*.04,.88)}),.014,'#c4b69c',.36,.05);
+    slab(x,.94,.22,.2,'#d9ccb4',.5,.1,.014);
+    const cx=x+.11;for(let k=0;k<8;k++){const a=k*Math.PI/4;fill(pth(p=>p.ellipse(cx+Math.cos(a)*.035,1.04+Math.sin(a)*.035,.028,.014,a,0,7)),'#e4d8c2',.62,.1)}fill(disc(cx,1.04,.018),'#e4d8c2',.72,.1)}
+  // cast iron insert with tile slips
+  slab(-.76,0,1.52,.98,'#34343a',.42,.35,.016);
+  for(const s of[-1,1])for(let j=0;j<5;j++){const x=s<0?-.725:.555,y=.05+j*.176;slab(x,y,.17,.17,j%2?'#1c7a74':'#156560',.5,.95,.022,.004);
+    const cx=x+.085,cy=y+.085;for(let k=0;k<4;k++){const a=k*Math.PI/2+Math.PI/4;fill(pth(p=>p.ellipse(cx+Math.cos(a)*.034,cy+Math.sin(a)*.034,.034,.013,a,0,7)),j%2?'#e6c56b':'#e9dcc0',.74,.9)}fill(disc(cx,cy,.013),'#c9422f',.8,.9)}
+  const arch=(k,shut)=>pth(p=>{const w=.45+k;p.moveTo(-w,0);p.lineTo(-w,.46);p.ellipse(0,.46,w,.34+k,0,Math.PI,0,true);p.lineTo(w,0);if(shut)p.closePath()});
+  roll(arch(.045),.034,'#36363d',.5,.5);roll(arch(.016),.018,'#2c2c32',.45,.5);
+  for(let i=0;i<9;i++){const a=(i-4)*.21,x=Math.sin(a)*.62,y=.46+Math.cos(a)*.455;fill(disc(x,y,.017),'#3a3a41',.66,.5);fill(disc(x,y,.012),'#3a3a41',.74,.5);fill(disc(x,y,.007),'#3a3a41',.84,.5)}
+  for(const c of[A,R]){c.globalCompositeOperation='destination-out';c.fill(arch(0,1));c.globalCompositeOperation='source-over'}
+  // basket grate
+  const bar=(x0,y0,x1,y1,w)=>roll(pth(p=>{p.moveTo(x0,y0);p.lineTo(x1,y1)}),w,'#303036',.45,.4);
+  for(let i=0;i<12;i++)bar(-.33+i*.06,.035,-.33+i*.06,.125,.009);
+  bar(-.37,.035,.37,.035,.014);bar(-.37,.125,.37,.125,.014);
+  const ball=(x,y,r,col)=>{A.fillStyle=col;A.fill(disc(x,y,r));for(let i=0;i<10;i++){const u=i/10;R.fillStyle=hc(.5+.4*u,1);R.fill(disc(x,y,r*Math.sqrt(1-u*u)))}};
+  for(const s of[-1,1]){bar(s*.37,0,s*.37,.19,.02);ball(s*.37,.205,.021,'#b98a3a')}
+  // mantelshelf
+  shade(rect(-1.1,1.12,2.2,.06),0,-.05,.06,.6);
+  slab(-1.05,1.12,2.1,.035,'#cdbfa5',.5,.1,.012);slab(-1.12,1.155,2.24,.05,'#e4d8c2',.6,.2,.016,.006);
+  // clock: the hands are drawn live and show the real time
+  shade(pth(p=>{p.rect(-.10,1.205,.2,.15);p.arc(0,1.352,.1,0,7)}),.02,-.01,.05,.6);
+  slab(-.125,1.205,.25,.03,'#5b2f1a',.55,.4,.008,.004);
+  const cs=k=>pth(p=>{p.moveTo(-.1+k,1.235);p.lineTo(-.1+k,1.352);p.arc(0,1.352,.1-k,Math.PI,0,true);p.lineTo(.1-k,1.235);p.closePath()});
+  for(let i=0;i<8;i++)fill(cs(i*.002),'#6b3a20',.5+i*.03,.55);
+  roll(disc(0,1.352,.076),.012,'#c79a45',.6,1);fill(disc(0,1.352,.071),'#f4ead2',.62,.15);
+  for(let i=0;i<12;i++){const a=i*Math.PI/6;line(pth(p=>{p.moveTo(Math.sin(a)*.056,1.352+Math.cos(a)*.056);p.lineTo(Math.sin(a)*.065,1.352+Math.cos(a)*.065)}),i%3?.0025:.005,'#2a1c14',.62,.15)}
+  // candles
+  for(const[x,y]of[[CD[0],CD[1]],[CD[2],CD[3]]]){shade(rect(x-.018,1.21,.036,y-1.23),.02,0,.03,.45);fill(pth(p=>p.ellipse(x,1.212,.05,.012,0,0,7)),'#b98a3a',.8,1);fill(rect(x-.018,1.215,.036,y-1.227,.004),'#efe3c8',cyl(x-.018,.036,.3,.2));line(pth(p=>{p.moveTo(x,y-.014);p.lineTo(x,y-.002)}),.003,'#1a1210',.5)}
+  // garland
+  const gy=x=>1.165-.055*Math.abs(Math.sin((x+1.1)*Math.PI/.7333))-.01;
+  const swag=pth(p=>{for(let i=0;i<=80;i++)p.lineTo(-1.12+i*.028,gy(-1.12+i*.028))});
+  A.save();A.shadowColor='rgba(0,0,0,.65)';A.shadowBlur=.04*S;A.shadowOffsetY=.03*S;A.lineWidth=.045;A.strokeStyle='#12281c';A.stroke(swag);A.restore();
+  const greens=['#1f5136','#2c6a43','#17402c','#3b7c4c'];
+  for(let i=0;i<2600;i++){const x=-1.12+2.24*rnd(),y=gy(x)+(rnd()-.5)*.05,a=rnd()*6.3,l=.02+.025*rnd();line(pth(p=>{p.moveTo(x,y);p.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l*.8)}),.0035,greens[rnd()*4|0],.45+rnd()*.4,.12)}
+  for(let i=0;i<34;i++){const x=-1.08+2.16*(i+rnd()*.7)/34,y=gy(x)+(rnd()-.5)*.03;for(let k=0;k<3;k++)ball(x+Math.cos(k*2.1)*.01,y+Math.sin(k*2.1)*.01,.0088,'#c8281e')}
+  // stocking
+  for(const c of[A,R])c.translate(.13,0);
+  const st=pth(p=>{p.moveTo(-.95,1.02);p.lineTo(-.95,.76);p.bezierCurveTo(-.95,.70,-.90,.655,-.84,.64);p.bezierCurveTo(-.76,.62,-.72,.70,-.79,.725);p.bezierCurveTo(-.82,.74,-.825,.76,-.825,.79);p.lineTo(-.825,1.02);p.closePath()});
+  shade(st,.02,-.02,.04,.6);fill(st,'#b3202a',cyl(-.95,.13,0,.02,.8));A.save();A.clip(st);A.fillStyle='#ece0c6';A.fill(disc(-.765,.66,.055));for(let j=0;j<3;j++)A.fillRect(-1,.80+j*.06,.3,.014);A.restore();
+  slab(-.965,.985,.155,.065,'#f0e6d0',.7,.02,.014,.012);line(pth(p=>{p.moveTo(-.83,1.05);p.quadraticCurveTo(-.80,1.12,-.83,1.13)}),.006,'#f0e6d0',.7);
+  for(const c of[A,R])c.translate(-.13,0);
+  // extinguisher, standing ready: beside the chimneypiece if there is room to see it there
+  const ex=RX>1.42?1.24:clamp(RX-.10,.58,.705),ey=-.13;
+  shade(rect(ex-.07,ey,.14,.39,.05),.03,0,.05,.5);A.fillStyle='#0007';A.fill(pth(p=>p.ellipse(ex,ey,.1,.018,0,0,7)));
+  roll(pth(p=>{p.moveTo(ex+.02,ey+.43);p.bezierCurveTo(ex+.13,ey+.46,ex+.105,ey+.3,ex+.092,ey+.14)}),.016,'#1f1f22',.5,.4);
+  fill(rect(ex-.075,ey,.15,.39,[.01,.01,.06,.06]),'#d0201a',cyl(ex-.075,.15,.1,.8,.8));fill(rect(ex-.075,ey,.15,.03,.006),'#1b1b1e',.5,.3);
+  fill(rect(ex-.05,ey+.12,.1,.13,.004),'#efe6d2',cyl(ex-.075,.15,.1,.2,.8));A.fillStyle='#b3201a';for(let j=0;j<4;j++)A.fillRect(ex-.04,ey+.14+j*.024,j===3?.08:.06,.008);
+  fill(rect(ex-.022,ey+.385,.044,.04,.004),'#b98a3a',.8,.9);line(pth(p=>{p.moveTo(ex-.03,ey+.435);p.lineTo(ex+.06,ey+.46);p.moveTo(ex-.03,ey+.425);p.lineTo(ex+.055,ey+.42)}),.012,'#222226',.7,.6);
+  for(const s of[-1,1])fill(pth(p=>{p.moveTo(ex,ey+.345);p.bezierCurveTo(ex+s*.05,ey+.40,ex+s*.085,ey+.35,ex+s*.06,ey+.325);p.closePath()}),'#1f7a4d',.9,.5);ball(ex,ey+.345,.014,'#2a955f');
+  fromCanvas(albT,cA);fromCanvas(hgtT,cH);
+}
+let lastW=0,RX=1; // RX = metres of room in view to the right of the hearth
+function layout(){
+  const cw=innerWidth,ch=innerHeight,eng=cls.contains('eng'),bare=cls.contains('bare');lastW=cw;
+  DPR=Math.min(devicePixelRatio||1,2,Math.sqrt(1.9e6/(cw*ch)))*qual;
+  W=Math.max(2,Math.round(cw*DPR));H=Math.max(2,Math.round(ch*DPR));cv.width=W;cv.height=H;
+  let s,ox,oy;
+  if(bare){s=Math.min(ch/1.66,cw/1.1);ox=cw/2;oy=ch/2+.66*s}
+  else if(cw>=760){const av=cw-380;s=eng?Math.min(ch/1.75,av/1.55):Math.min(ch/1.66,av/1.12);ox=eng?av*.47:av*.5;oy=ch-(eng?.08:.17)*s}
+  else{const ah=Math.max(180,$('dock').getBoundingClientRect().top-6);s=eng?Math.min(ah/1.66,cw/1.6):Math.min(cw/1.12,ah/.98);ox=eng?cw*.43:cw/2;oy=ah-(eng?.03:.07)*s}
+  S=s*DPR;OX=ox*DPR;OY=oy*DPR;RX=((bare||cw<760?cw:cw-396)-ox)/s;
+  for(const T of[hdr,b1&&b1.x,b1&&b1.y,b2&&b2.x,b2&&b2.y])if(T){gl.deleteTexture(T.t);gl.deleteFramebuffer(T.b)}
+  hdr=tgt(W,H);b1=dbl(W>>2||1,H>>2||1);b2=dbl(W>>4||1,H>>4||1);
+  paint();
+  const B=$('bar').style;B.left=ox+.63*s+'px';B.top=oy-1.5*s+'px';B.height=1.4*s+'px';
+}
+
+// ============ wood: each log is a rod of slices that thin as they burn. The pile stands on real contacts, and a log that burns through falls in two ============
+const HV=15000,PEAK=4.5;           // kJ/kg for seasoned wood, kW per log at full burn
+const NN=15,FLOOR=.054,XW=.37;     // slices per log, top of the ember bed, half the width of the grate
+let logs=[],bed=.9,pile=1,Q=0,Qp=0,lapse=1,awake=true,restT=0,wakeT=0,pileW=1,warmT=0;
+// n slices, kJ/kg, kW per slice when burning freely, heat needed to keep burning, seconds of strong heat to light, help from its own flame,
+// reach of its flame, seconds to char, how much of its heat makes embers, whole weight
+const KIND=[{n:NN,hv:HV,pk:PEAK/NN,fc:.53,tig:230,self:1,gain:1,char:110,coal:1,M:1.2},      // log
+  {n:7,hv:HV,pk:.19,fc:.22,tig:11,self:1.6,gain:1,char:45,coal:.6,M:.042},                   // stick of kindling
+  {n:2,hv:16000,pk:3.2,fc:.12,tig:2.6,self:3,gain:1,char:9,coal:0,M:.022},                      // one sheet of newspaper, crumpled
+  {n:2,hv:35000,pk:.5,fc:.10,tig:4,self:3,gain:2.2,char:200,coal:0,M:.022}];                 // firelighter
+const LOG=0,STICK=1,PAPER=2,LIGHTER=3;
+const isOut=()=>Q<.06&&bed<.1;
+const wt=l=>{let s=0;for(const m of l.m)s+=m;return s},wood=()=>logs.reduce((s,l)=>s+(l.k<2?wt(l):0),0);
+const spot=(l,i)=>{const s=i/(l.n-1),p=l.p;return[mix(p[0],p[3],s),mix(p[1],p[4],s),mix(p[2],p[5],s)]};
+function newLog(k=LOG){
+  const K=KIND[k],n=K.n,len=[rand(.38,.53),rand(.21,.29),.03,.028][k],R=[rand(.038,.052),rand(.0075,.0115),rand(.040,.050),.015][k],a=rand(6),b=rand(6),w=k===LOG?1:k===STICK?.6:0,r0=[],rn=[];let V=0;
+  for(let i=0;i<n;i++){const u=i/(n-1)*2-1;r0.push(R*(1+w*(.09*Math.sin(u*2.1+a)+.04*Math.sin(u*6+b))));V+=r0[i]**2;rn.push(1+w*(.15*Math.sin(u*4+b*2)+rand(-.07,.07)))}
+  const m0=r0.map(r=>K.M*r*r/V),z=v=>Array(n).fill(v);
+  return{k,K,n,ds:len/(n-1),r0,m0,m:[...m0],r:[...r0],rn,ex:z(1),q:z(0),h:z(0),c:z(0),f:z(0),Q:0,thr:rand(.27,.34),seed:rand(50),off:0,brk:[0,0],held:false,p:[0,0,0,0,0,0],o:[0,0,0,0,0,0],v:[0,0,0,0,0,0],s:[0,0,0,0,0,0]};
+}
+// weight carried by each end. Light pieces count as a little heavier than they are, which keeps the pile steady
+function heft(l){let a=0,b=0;l.rs=0;for(let i=0;i<l.n;i++){const s=i/(l.n-1);a+=l.m[i]*(1-s);b+=l.m[i]*s;l.rs+=l.r[i]}const t=a+b,k=l.held?0:1/t**.3;l.wA=k/Math.max(a/t,.08);l.wB=k/Math.max(b/t,.08)}
+const wake=()=>{awake=true;restT=wakeT=0;pileW=pile;logs.forEach(heft)};
+let hT=0,hR=0,hD=0,hx=0,hy=0,hz=0;  // nearest point of log b to a point: how far along, its radius, distance and direction
+function reach(x,y,z,b){const B=b.p,ux=B[3]-B[0],uy=B[4]-B[1],uz=B[5]-B[2];hT=clamp(((x-B[0])*ux+(y-B[1])*uy+(z-B[2])*uz)/(ux*ux+uy*uy+uz*uz));
+  hx=x-B[0]-ux*hT;hy=y-B[1]-uy*hT;hz=z-B[2]-uz*hT;hD=Math.hypot(hx,hy,hz)||1e-6;const k=hT*(b.n-1),j=Math.min(b.n-2,k|0);hR=mix(b.r[j],b.r[j+1],k-j)}
+// push log l out along a normal at s of its length, by c, with friction; b is the other log, or nothing for the grate
+function push(l,s,nx,ny,nz,c,mu,b,t){
+  const A=l.p,O=l.o,wl=l.wA*(1-s)**2+l.wB*s*s,wb=b?b.wA*(1-t)**2+b.wB*t*t:0,W=wl+wb;if(!W)return;
+  const slip=k=>mix(A[k]-O[k],A[k+3]-O[k+3],s)-(b?mix(b.p[k]-b.o[k],b.p[k+3]-b.o[k+3],t):0);
+  let dx=slip(0),dy=slip(1),dz=slip(2);const dn=dx*nx+dy*ny+dz*nz;dx-=dn*nx;dy-=dn*ny;dz-=dn*nz;
+  const T=Math.hypot(dx,dy,dz),f=T>0?Math.min(1,mu*c/T):0,x=(nx*c-dx*f)/W,y=(ny*c-dy*f)/W,z=(nz*c-dz*f)/W;
+  let k=l.wA*(1-s);A[0]+=x*k;A[1]+=y*k;A[2]+=z*k;k=l.wB*s;A[3]+=x*k;A[4]+=y*k;A[5]+=z*k;
+  if(b){const B=b.p;k=b.wA*(1-t);B[0]-=x*k;B[1]-=y*k;B[2]-=z*k;k=b.wB*t;B[3]-=x*k;B[4]-=y*k;B[5]-=z*k}
+}
+function touch(a,b){let hit=false;const p=a.p;for(let i=0;i<a.n;i++){const s=i/(a.n-1);reach(mix(p[0],p[3],s),mix(p[1],p[4],s),mix(p[2],p[5],s),b);const c=a.r[i]+hR-hD;if(c>0){hit=true;push(a,s,hx/hD,hy/hD,hz/hD,c,.35,b,hT)}}return hit}
+const apart=(a,b)=>{for(let k=0;k<3;k++){const A=a.p,B=b.p;if(Math.min(A[k],A[k+3])-Math.max(B[k],B[k+3])>.11||Math.min(B[k],B[k+3])-Math.max(A[k],A[k+3])>.11)return true}return false};
+const letGo=l=>{l.held=false;l.v.fill(0);l.v[1]=l.v[4]=-.35;wake()};
+function stepPile(dt,quiet,sub=8){
+  if(!awake&&!logs.some(l=>l.held))return;
+  const h=dt/sub,fl=FLOOR*pile,keep=Math.exp(-1.6*h);for(const l of logs)l.vy=Math.min(l.v[1],l.v[4]);
+  for(let k=0;k<sub;k++){
+    for(const l of logs){const{p,o,v}=l;for(let j=0;j<6;j++)o[j]=p[j];if(l.held){const d=(l.k?2.4:.9)*h;p[1]-=d;p[4]-=d;continue}v[1]-=9.81*h;v[4]-=9.81*h;for(let j=0;j<6;j++)p[j]+=v[j]*h}
+    for(let i=1;i<logs.length;i++)for(let j=0;j<i;j++){const a=logs[i],b=logs[j];if(apart(a,b))continue;const x=touch(a,b),y=touch(b,a);if(x||y)for(const l of[a,b])if(l.held){letGo(l);if(!quiet&&l.k===LOG){if(bed>.1)sparks(40,mix(l.p[0],l.p[3],.5),mix(l.p[1],l.p[4],.5),.2);thump()}}}
+    for(const l of logs){const{p,o,v}=l;if(l.held){if(Math.min(p[1],p[4])<fl+l.r0[0]+.005){letGo(l);if(!quiet&&l.k===LOG){if(bed>.1)sparks(40,0,fl,.2);thump()}}continue}
+      const dx=p[3]-p[0],dy=p[4]-p[1],dz=p[5]-p[2],d=Math.hypot(dx,dy,dz)||1e-6,g=(d-(l.n-1)*l.ds)/d/(l.wA+l.wB);p[0]+=dx*g*l.wA;p[1]+=dy*g*l.wA;p[2]+=dz*g*l.wA;p[3]-=dx*g*l.wB;p[4]-=dy*g*l.wB;p[5]-=dz*g*l.wB; // a rod keeps its length
+      for(let i=0;i<l.n;i++){const s=i/(l.n-1),r=l.r[i];let c=Math.abs(mix(p[0],p[3],s))-XW;if(c>0)push(l,s,-Math.sign(mix(p[0],p[3],s)),0,0,c,.3);
+        const z=mix(p[2],p[5],s);if((c=ZF+r-z)>0)push(l,s,0,0,1,c,.3);else if((c=z-ZB+r)>0)push(l,s,0,0,-1,c,.3);if((c=fl+r-mix(p[1],p[4],s))>0)push(l,s,0,1,0,c,.8)}
+      for(let j=0;j<6;j++)v[j]=clamp((p[j]-o[j])/h*keep,-3,3)}
+  }
+  if(!quiet)for(const l of logs){const dv=Math.min(l.v[1],l.v[4])-l.vy;if(l.vy<-.3&&dv>.3){const[x,y,z]=spot(l,l.v[1]>l.v[4]?0:l.n-1);if(bed>.1)sparks(Math.min(50,60*dv*wt(l)+6)|0,x,y+KZ*z,.08);if(wt(l)>.1)thump(clamp(dv*wt(l)*1.6,.15,1))}}
+  if((restT+=dt)>.35){wakeT+=restT;restT=0;let far=0;for(const l of logs)for(let j=0;j<6;j++){far=Math.max(far,Math.abs(l.p[j]-l.s[j]));l.s[j]=l.p[j]}if(far<(wakeT>6?.004:.0006)){awake=false;for(const l of logs)l.v.fill(0)}}
+}
+// ============ catching light: each slice warms from flames, embers and the match around it, lights when it is hot enough, and goes out if they fail it ============
+const lit=h=>ease(clamp((h-.8)/.25)),match={on:false,t:0,x:.4,y:.3,tx:0,ty:.1,held:false,took:false};
+function warmth(){
+  const fl=FLOOR*pile,src=[];
+  for(const l of logs)for(let i=0;i<l.n;i++){const kw=l.q[i]*l.K.pk;if(kw>.004){const[x,y,z]=spot(l,i);src.push([x,y,z,l.r[i],.33*Math.sqrt(kw)*l.K.gain,l,.030+.036*Math.sqrt(kw)])}}
+  if(Qp>.1)src.push([.015,sit()+.03,0,.05,.5*Math.sqrt(Qp),null,.07]);
+  for(const l of logs)for(let i=0;i<l.n;i++){const[x,y,z]=spot(l,i),r=l.r[i];let near=0,f=Math.abs(x)<.34?bed*Math.exp(-Math.max(0,y-r-fl)/.07):0;
+    for(const o of logs)if(o!==l&&!o.held&&o.Q>.2&&o.k===LOG){reach(x,y,z,o);near+=clamp(1-(hD-hR-r)/.06)}
+    for(const[X,Y,Z,R,g,o,w]of src){const h=Math.max(0,Math.hypot(x-X,z-Z)-r-R)/w,d=y-Y; // w = how far its flames spreadif(h>2.5||d>.6||d<-.15)continue; // flames heat what is above them far more than what is below
+      f+=g*Math.exp(-h*h)*(d>-.01?Math.exp(-Math.max(0,d-r-R)/.18):.5*Math.exp(-((d/.05)**2)))*(o===l?.4*l.K.self:1)}
+    if(match.on&&match.t>.6)f+=.42*Math.exp(-((Math.max(0,Math.hypot(x-match.x,y+KZ*z-match.y-.012)-r)/.02)**2));
+    l.f[i]=l.held?0:f;
+    l.ex[i]=l.k!==LOG?l.rn[i]:1.1*(.38+.82*Math.exp(-((x/.19)**2)))*(.82+.2*Math.min(near,2))*(1-.25*clamp((y-.14)/.3))*l.rn[i]}} // logs burn fastest over the embers and beside each other
+function part(l,a,b){ // the piece of a log from slice a to slice b
+  const at=(k,i)=>mix(k[0],k[1],i/(l.n-1)),e=(p,i)=>[0,1,2].map(k=>at([p[k],p[k+3]],i)),q={...l,n:b-a+1,off:l.off+a*l.ds,brk:[a>0?1:l.brk[0],b<l.n-1?1:l.brk[1]],p:[...e(l.p,a),...e(l.p,b)],v:[...e(l.v,a),...e(l.v,b)],o:[...l.o],s:[...l.s],seed:l.seed};
+  for(const k of['r0','m0','m','r','rn','ex','q','h','c','f'])q[k]=l[k].slice(a,b+1);return q}
+// what is left of a log once its thinnest slices have gone: null if nothing changed
+function giveWay(l,quiet){
+  const f=i=>l.r[i]/l.r0[i],sum=(a,b)=>{let s=0;for(;a<=b;a++)s+=l.m[a];return s};let a=0,b=l.n-1,c=-1,lo=l.thr;
+  while(a<b&&f(a)<.16)a++;while(b>a&&f(b)<.16)b--;
+  for(let i=a+1;i<b;i++)if(f(i)<lo){lo=f(i);c=i}
+  const M=l.K.M;let two=false;if(l.k>1){if(sum(a,b)>M*.05)return null;const[x,y,z]=spot(l,0);if(!quiet)for(let i=0;i<6;i++)flake(x+rand(-.03,.03),y+KZ*z+rand(.03));return[]} // paper ends as black flakes
+  if(c>=0){if(sum(a,c)<M*.042)a=c;else if(sum(c,b)<M*.042)b=c;else two=true}
+  if(!two&&a===0&&b===l.n-1&&sum(a,b)>M*.025)return null;
+  const[x,y,z]=spot(l,c<0?a:c);
+  if(b-a<1||sum(a,b)<M*.025){if(l.k===LOG)bed=Math.min(1.15,bed+.015);if(!quiet&&bed>.1)sparks(l.k===LOG?14:3,x,y+KZ*z,.05);return[]}
+  if(!two)return[part(l,a,b)];
+  l.m[c]*=.5;l.r[c]=l.r0[c]*Math.sqrt(l.m[c]/l.m0[c]);const A=part(l,a,c),B=part(l,c,b);A.v[4]-=.12;B.v[1]-=.12;A.thr=rand(.22,.30);B.thr=rand(.22,.30);
+  if(!quiet){if(bed>.1||l.k===STICK)sparks(l.k===LOG?34:4,x,y+KZ*z,.06);if(l.k===LOG)crack()}return[A,B]}
+function burnWood(dt,quiet){
+  let sum=0,coal=0,moved=false;if((warmT-=dt)<=0){warmT=quiet?12:.2*lapse;warmth()}
+  for(const l of logs){const K=l.K;let rs=0;l.Q=0;
+    for(let i=0;i<l.n;i++){const a=l.f[i]-K.fc,w=l.m[i]/l.m0[i];l.h[i]=clamp(l.h[i]+dt*a/(a>0?K.tig:K.tig*1.5),0,1.25);
+      const on=l.held?0:lit(l.h[i])*(l.k<2?clamp(.35+.5*l.f[i]):1);l.c[i]+=dt*on;l.q[i]=on*l.ex[i]*(l.k===LIGHTER?Math.min(1,w*6):Math.sqrt(w));
+      const kw=K.pk*l.q[i];l.m[i]=Math.max(0,l.m[i]-kw*dt/K.hv);l.Q+=kw;const s=Math.sqrt(l.m[i]/l.m0[i]);rs+=l.r[i]=l.r0[i]*(l.k===PAPER?.45+.55*s:l.k===LIGHTER?.4+.6*s:s)}
+    sum+=l.Q;coal+=l.Q*K.coal;if(l.rs-rs>l.n*(quiet?.002:.0005))moved=true}
+  for(let i=logs.length-1;i>=0;i--)if(!logs[i].held){const s=giveWay(logs[i],quiet);if(s){logs.splice(i,1,...s);moved=true}}
+  while(logs.length>ML){let k=0;logs.forEach((l,i)=>{if(wt(l)<wt(logs[k]))k=i});logs.splice(k,1);moved=true}
+  bed=mix(bed,clamp(coal/11,0,1.15),1-Math.exp(-dt/240));pile=mix(pile,clamp(.6+.45*bed,.6,1.05),1-Math.exp(-dt/500));
+  if(moved||Math.abs(pile-pileW)>.02)wake();
+  return sum;
+}
+// find the lowest spot with room for a new log, as a hand would
+let lastYaw=0; // logs go on criss-cross where there is room
+function place(l,down){let best=9;const L=(l.n-1)*l.ds,fl=FLOOR*pile,k0=l.k,R0=Math.max(...l.r),tinder=logs.some(o=>o.k>0);for(const o of logs)if(o.held)return false;
+  // logs and paper go in the lowest gap; kindling is laid criss-cross over the middle; a log goes on top of the kindling, not beside it
+  for(let k=0;k<(k0===STICK?3:30);k++){const yaw=[rand(-.42,.42),rand(-1,1),rand(-1,1),rand(-.6,.6)][k0],wx=[.06,.09,.15,.08][k0],z=k0===STICK?rand(-.045,.055):k0===LIGHTER?rand(-.07,.0):rand(-.08,.09),x=rand(-wx,wx),dx=Math.cos(yaw)*L/2,dz=Math.sin(yaw)*L/2;if(z-Math.abs(dz)<ZF+R0||z+Math.abs(dz)>ZB-R0)continue;let y=fl+R0;
+    for(const o of logs)for(let j=0;j<o.n;j++){const c=spot(o,j);for(let i=0;i<l.n;i++){const s=i/(l.n-1)*2-1,R=l.r[i]+o.r[j],a=x+dx*s-c[0],b=z+dz*s-c[2],d=R*R-a*a-b*b;if(d>0)y=Math.max(y,c[1]+Math.sqrt(d))}}
+    const score=y+rand(.012)-(yaw*lastYaw<0?.06*Math.min(.3,Math.abs(yaw)):0)+(k0===LOG&&tinder?.7*Math.abs(z):0);if(score<best){best=score;l.p=[x-dx,y,z-dz,x+dx,y,z+dz]}}
+  if(best===9)l.p=[-L/2,.4,0,L/2,.4,0];lastYaw=l.p[5]-l.p[2];if(down)l.held=true,l.p[1]=l.p[4]=k0?.80:.86;l.o=[...l.p];l.s=[...l.p];logs.push(l);wake();return true}
+// things waiting to go on, one at a time
+const most=[6,12,5,3];let queue=[],qT=0;
+const tally=k=>queue.filter(q=>q===k).length+logs.filter(l=>l.k===k&&(k!==LOG||wt(l)>.4)).length;
+function putOn(k,n=1){const room=Math.min(most[k]-tally(k),ML-2-logs.length-queue.length);if(room<1)return false;for(let i=0;i<Math.min(n,room);i++)queue.push(k);return true}
+const addLog=()=>putOn(LOG);
+function hand(dt){qT-=dt;if(queue.length&&qT<=0&&!logs.some(l=>l.held)){if(place(newLog(queue[0]),true))queue.shift();qT=.12}
+  const m=match;if(!m.on)return;m.t+=dt;if(!m.held)aim();const k=1-Math.exp(-dt*5);m.x=mix(m.x,m.tx,k);m.y=mix(m.y,m.ty,k);
+  if(!m.took&&logs.some(l=>l.h.some((h,i)=>h>.95&&l.q[i]>.05)))m.took=true;
+  if(m.took&&m.t>5&&!m.held&&m.t<14)m.t=14;                          // it has caught, so shake the match out
+  if(m.t>16){m.on=false;if(!m.took&&!pap.on)say(logs.length?tally(PAPER)+tally(LIGHTER)?'The match went out before anything caught. Try another.':'A match cannot light that on its own. It needs paper or a firelighter underneath.':'Nothing there to light.')}}
+// hold the match to whatever will take it most easily
+function aim(){let best=99;const m=match;m.tx=.02;m.ty=.09;for(const l of logs)if(!l.held)for(let i=0;i<l.n;i++){const[x,y,z]=spot(l,i),s=[3,2,0,1][l.k]+Math.abs(x)*1.5+z*2+y;if(s<best){best=s;m.tx=x+l.r[i]*.75;m.ty=y+KZ*z-l.r[i]*.55}}}
+function strike(){if(match.on)return;Object.assign(match,{on:true,t:0,x:.40,y:.30,held:false,took:false});tick(1)}
+function rake(){logs=[];queue=[];bed=0;pile=.8;Q=0;Object.assign(flue,{V:0,T:-1.5,wall:-1,g:0});match.on=false;wake()}
+// a poke lifts everything a little, pushes stray ends back over the embers, and breaks what is nearly burnt through
+function shove(){for(const l of logs)if(!l.held){const k=1.25-.7*Math.min(1,wt(l)),x=(l.p[0]+l.p[3])/2,vx=-x*2.6*k+rand(-.15,.15),vz=rand(-.2,.2);for(const e of[0,3]){l.v[e]+=vx;l.v[e+1]+=rand(.25,.75)*k;l.v[e+2]+=vz}l.thr=Math.min(.5,l.thr+.05);if(l.Q>0)for(let i=0;i<l.n;i++)l.h[i]=Math.min(1.25,l.h[i]+.08)}wake()}
+const Lg=new Float32Array(ML*4),Ls=new Float32Array(ML*4),Lx=new Float32Array(ML*4),Wt=new Float32Array(16*ML*4),woodT=tex();
+function project(){ // flatten the pile into what the shaders need: a line on the screen, its depth, and a strip of slices
+  logs.forEach((l,i)=>{const p=l.p,flip=p[3]<p[0],a=flip?3:0,b=3-a,x0=p[a],x1=p[b],y0=p[a+1]+KZ*p[a+2],y1=p[b+1]+KZ*p[b+2],d0=p[a+2]-KZ*p[a+1],d1=p[b+2]-KZ*p[b+1],L=(l.n-1)*l.ds,hl=Math.max(.002,Math.hypot(x1-x0,y1-y0)/2);
+    Lg.set([(x0+x1)/2,(y0+y1)/2,Math.atan2(y1-y0,x1-x0),hl],i*4);
+    Ls.set([(d0+d1)/2,(d1-d0)/(2*hl),clamp((d0-d1)/L*.935,-1,1),l.Q],i*4);
+    Lx.set([l.off+L/2,L/(2*hl)*(flip?-1:1),l.seed,(flip?l.brk[1]+2*l.brk[0]:l.brk[0]+2*l.brk[1])+4*l.k],i*4);const K=l.K,dens=K.pk/l.ds/(PEAK/NN/.034);
+    for(let k=0;k<16;k++){const s=(flip?15-k:k)/15*(l.n-1),j=Math.min(l.n-2,s|0),u=s-j,g=c=>mix(c[j],c[j+1],u),f=g(l.m)/g(l.m0),q=g(l.q);
+      Wt.set([g(l.r),clamp(clamp(g(l.c)/K.char)*.55+(1-f)*.85+.14*clamp(g(l.h))),q*dens,clamp(q*.8+.12*bed*clamp(g(l.c)/20))],(i*16+k)*4)}});
+  bindTex(woodT);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,16,ML,0,gl.RGBA,gl.FLOAT,Wt);
+}
+const woodU=()=>({uW:woodT,uL:Lg,uM:Ls,uN:Lx,uNL:logs.length});
+// the opening fire: one log nearly burnt through, one part way, one fairly fresh
+[1,.42,.10].forEach(k=>{const l=newLog();place(l);l.h.fill(1.25);l.c.fill(400);l.q.fill(1);l.Q=4;l.bk=k});warmth();
+for(const l of logs){const K=l.bk*(1-l.thr-.022)/Math.max(...l.ex.slice(2,-2));for(let i=0;i<l.n;i++){const f=clamp(1-l.ex[i]*K,.2,1);l.m[i]=l.m0[i]*f*f;l.r[i]=l.r0[i]*f}}wake();
+
+// ============ paper: one A4 sheet, 80 gsm, 5 g, burning cell by cell ============
+const CW=42,CH=60,N=CW*CH,PKJ=80,NU=10,NV=30,HW=.105,HT=.297;
+const pap={on:false,m:new Float32Array(N),h:new Float32Array(N),age:new Float32Array(N),rn:new Float32Array(N),px:new Uint8Array(N*4),t:0};
+let words=[];
+function inkPage(text){
+  const c=document.createElement('canvas');c.width=512;c.height=724;const x=c.getContext('2d');x.fillStyle='#f3e6c8';x.fillRect(0,0,512,724);
+  const at=document.createElement('canvas');at.width=at.height=1024;const y=at.getContext('2d'),FF='"La Belle Aurore",cursive';
+  let fs=54,lines;const wide=s=>x.measureText(s).width>430;
+  const wrap=()=>{x.font=`${fs}px ${FF}`;lines=[];for(const para of text.split('\n')){let cur='';for(const wd of para.split(/(\s+)/)){if(cur&&wide(cur+wd)){lines.push(cur);cur=wd.trimStart()}else cur+=wd;while(wide(cur)){let k=cur.length-1;while(k>1&&wide(cur.slice(0,k)))k--;lines.push(cur.slice(0,k));cur=cur.slice(k)}}lines.push(cur)}};
+  do{wrap();if(lines.length*fs*1.3<640)break;fs-=3}while(fs>14);
+  x.fillStyle=x.strokeStyle='#2b2140';x.lineWidth=fs*.02;x.lineJoin='round';y.fillStyle=y.strokeStyle='#fff';y.lineJoin='round';y.textBaseline='middle';let ax=8,ay=34;words=[];
+  lines.forEach((l,j)=>{const Y=52+(j+.6)*fs*1.3;x.strokeText(l,41,Y);x.fillText(l,41,Y);
+    for(const m of l.matchAll(/\S+/g)){const x0=41+x.measureText(l.slice(0,m.index)).width,ww=x.measureText(m[0]).width;let f=38;y.font=`${f}px ${FF}`;let aw=y.measureText(m[0]).width;if(aw>600){f*=600/aw;y.font=`${f}px ${FF}`;aw=600}
+      if(ax+aw+28>1024){ax=8;ay+=68}if(ay>990)continue;
+      y.lineWidth=f*.06;y.strokeText(m[0],ax+12,ay-2);y.fillText(m[0],ax+12,ay-2); // a broader nib, so thin script still reads as light
+      words.push({box:[ax/1024,1-(ay+32)/1024,(ax+aw+24)/1024,1-(ay-32)/1024],w:(ww+24*fs/f)/512*HW,h:32*fs/f/512*2*HW,u:clamp((x0+ww/2)/512),v:clamp(1-(Y-fs*.3)/724),done:false});ax+=aw+32}});
+  fromCanvas(inkT,c);fromCanvas(atT,at);mips(atT);
+}
+// the sheet as a mesh: x, y, u, v, normal
+const VN=(NU+1)*(NV+1),mesh=new Float32Array(VN*7),p3=new Float32Array(VN*3),lvao=gl.createVertexArray(),lbuf=gl.createBuffer();
+gl.bindVertexArray(lvao);gl.bindBuffer(gl.ARRAY_BUFFER,lbuf);gl.bufferData(gl.ARRAY_BUFFER,mesh.byteLength,gl.DYNAMIC_DRAW);
+[[0,2,0],[1,2,8],[2,3,16]].forEach(([i,n,o])=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,o)});
+{const ix=[];for(let j=NV-1;j>=0;j--)for(let i=0;i<NU;i++){const a=j*(NU+1)+i,b=a+NU+1;ix.push(a,a+1,b,b,a+1,b+1)}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(ix),gl.STATIC_DRAW)}
+gl.bindVertexArray(vao);
+const Ry=new Float32Array(NV+1),Rz=new Float32Array(NV+1),sit=()=>{let t=.085;for(const l of logs)if(!l.held)for(let i=0;i<l.n;i++){const[x,y,z]=spot(l,i);if(Math.abs(x-.015)<.09)t=Math.max(t,y+KZ*z+l.r[i]*.75)}return t}; // top of the pile, where a letter lands
+function shape(dt){
+  const{m,age,rn,h}=pap,k=ease(clamp(pap.t/1.7)),arc=Math.sin(k*Math.PI);
+  const char=j=>{const r=Math.min(CH-1,j/NV*CH|0)*CW;let s=0;for(let x=0;x<CW;x+=3)s+=1-m[r+x];return s/14},gone=j=>{const r=Math.min(CH-1,j/NV*CH|0)*CW;let s=0;for(let x=0;x<CW;x+=3)s+=clamp((age[r+x]-2*rn[r+x])/2.4);return s/14};
+  let f=0;while(f<NV&&char(f)>.5)f++;                    // the row the flame front has reached
+  const lean=.30*k,ds=HT/NV;let th=lean,y=0,z=0;Ry[f]=Rz[f]=0;
+  for(let j=f+1;j<=NV;j++){th=lean+.55*k*(1-Math.exp(-(j-f)*.05))*Math.min(1,f/9)-arc*.9*Math.sin(j/NV*3+pap.t*4)*.5;y+=Math.cos(th)*ds;z-=Math.sin(th)*ds;Ry[j]=y;Rz[j]=z}
+  th=lean;y=z=0;let lo=0;for(let j=f-1;j>=0;j--){const c=char(j),d=ds*(1-.45*c);th+=d*34*c;y-=Math.cos(th)*d;z+=Math.sin(th)*d;Ry[j]=y;Rz[j]=z;if(gone(j)<.7)lo=Math.min(lo,y)}
+  const want=sit()-lo;pap.oy=pap.oy===null||k<1?want:pap.oy+clamp(want-pap.oy,-.16*dt,.10*dt); // it sinks as its foot burns away
+  let lr=0;for(let i=0;i<N;i+=5)lr+=(1-m[i])*((i%CW)/CW-.5);pap.tilt=mix(pap.tilt,.07-lr/N*5*4,Math.min(1,dt*1.5));
+  const sc=mix(pap.s0,1,k),rz=pap.tilt*k-.45*arc,rx=.95*arc,ry=-.8*arc,cz=Math.cos(rz),sz=Math.sin(rz),cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry);
+  const mid=HT/2*(1-k),X=mix(pap.x0,.015,k),Y=mix(pap.y0,pap.oy,k)+.20*arc;
+  for(let j=0;j<=NV;j++)for(let i=0;i<=NU;i++){const q=j*(NU+1)+i,u=i/NU*2-1;let a=u*HW,b=Ry[j]-mid,c=Rz[j]+u*u*(.012+.02*char(j))*k+Math.sin(u*2+j*.3)*.003*k;
+    let b1=b*cx-c*sx,c1=b*sx+c*cx;let a1=a*cy+c1*sy;c1=-a*sy+c1*cy;const a2=a1*cz-b1*sz,b2=a1*sz+b1*cz,pf=sc/(1-.9*c1*sc);
+    p3[q*3]=X+a2*pf;p3[q*3+1]=Y+b2*pf-c1*.22;p3[q*3+2]=c1}
+  for(let j=0;j<=NV;j++)for(let i=0;i<=NU;i++){const q=j*(NU+1)+i,l=(q-(i>0?1:0))*3,r=(q+(i<NU?1:0))*3,d=(q-(j>0?NU+1:0))*3,u=(q+(j<NV?NU+1:0))*3;
+    const ax=p3[r]-p3[l],ay=p3[r+1]-p3[l+1],az=p3[r+2]-p3[l+2],bx=p3[u]-p3[d],by=p3[u+1]-p3[d+1],bz=p3[u+2]-p3[d+2];
+    mesh.set([p3[q*3],p3[q*3+1],i/NU,j/NV,ay*bz-az*by,az*bx-ax*bz,ax*by-ay*bx],q*7)}
+  gl.bindBuffer(gl.ARRAY_BUFFER,lbuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,mesh);
+}
+const at3=(u,v)=>{const q=(Math.round(v*NV)*(NU+1)+Math.round(u*NU))*3;return[p3[q],p3[q+1]]};
+function drawSheet(T,P,v){gl.bindVertexArray(lvao);into(T);use(P,{uBurn:burnT,uInk:inkT,uG:glow,t:T0,uBed:bed,uView:view,uK:ease(clamp(pap.t/1.7)),...cam(),...v});gl.drawElements(gl.TRIANGLES,NU*NV*6,gl.UNSIGNED_SHORT,0);gl.bindVertexArray(vao)}
+function burnLetter(){
+  if(pap.on)return;resume();
+  const blank=!ta.value.trim();inkPage(ta.value);
+  const R=($('sheet').offsetParent&&$('sheet').getBoundingClientRect())||$('burn').getBoundingClientRect(),s=S/DPR;
+  Object.assign(pap,{on:true,t:0,x0:((R.left+R.width/2)*DPR-OX)/S,y0:(OY-(R.top+R.height/2)*DPR)/S,s0:clamp(R.height/(HT*s),.5,2.6),oy:null,tilt:.07,lit:0,end:0});
+  pap.m.fill(1);pap.h.fill(0);pap.age.fill(0);for(let i=0;i<N;i++){pap.rn[i]=rand(.45,1.55);pap.px.set([255,0,0,0],i*4)}
+  pap.match=isOut();ta.value='';$('burn').disabled=true;say(pap.match?'The fire is out, so you strike a match and hold it to the page.':blank?'A blank page. He will know what you mean.':'');
+}
+function stepPaper(dt){
+  Qp=0;if(!pap.on)return;pap.t+=dt;const T=pap.t;
+  if(T>=1.7){
+    if(!pap.lit){pap.lit=T;if(!pap.match)sparks(14,0,sit(),.15);tick()}
+    const{m,h,age,rn,px}=pap;let burnt=0,left=0;
+    for(let i=0;i<CW;i++){const e=(i-CW*.42)/CW;h[i]+=dt*1.5*rn[i]*Math.exp(-e*e*7)}
+    for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){const c=x+y*CW;
+      if(h[c]>=1&&m[c]>0){const d=Math.min(m[c],dt/.95);m[c]-=d;burnt+=d;const g=dt*2.5;
+        if(y<CH-1)h[c+CW]+=g*1.15*rn[c+CW];if(y>0)h[c-CW]+=g*.45*rn[c-CW];if(x>0)h[c-1]+=g*.75*rn[c-1];if(x<CW-1)h[c+1]+=g*.75*rn[c+1]}
+      if(m[c]<=0){const a0=age[c];age[c]+=dt;if(a0<1.6*rn[c]&&age[c]>=1.6*rn[c]&&Math.random()<.03)flake(...at3(x/CW,y/CH))}left+=m[c];
+      const b=c*4,on=h[c]>=1&&m[c]>0;px[b]=m[c]*255;px[b+1]=on?255*Math.sin(Math.PI*clamp(1-m[c],.12,1)):0;px[b+2]=clamp((age[c]-2*rn[c])/3.2)*255;px[b+3]=clamp(h[c])*255}
+    Qp=burnt/N*PKJ/dt;
+    for(const w of words)if(!w.done&&m[Math.min(CW-1,w.u*CW|0)+CW*Math.min(CH-1,w.v*CH|0)]<.7){w.done=true;const[x,y]=at3(w.u,w.v);parts.push({k:1,x,y,vx:rand(-.05,.05),vy:.05,t:0,l:6.5,w:w.w,h:w.h,box:w.box,r:pap.tilt,p:rand(6)})}
+    if(left<N*.004||T>80){if(!pap.end)pap.end=T;if(T-pap.end>5.5){pap.on=false;$('burn').disabled=false;say('Gone up the chimney. That was 5 g of paper and about 80 kJ. Nothing you wrote is kept.')}}
+  }
+  if(pap.on)shape(dt);
+}
+
+// ============ sparks, ash and rising words ============
+let parts=[];const MAXP=700,IS=16,pd=new Float32Array(MAXP*IS),pbuf=gl.createBuffer(),pvao=gl.createVertexArray();
+gl.bindVertexArray(pvao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());{const v=[];for(let i=0;i<=10;i++)v.push(i/5-1,-1,i/5-1,1);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW)}
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+gl.bindBuffer(gl.ARRAY_BUFFER,pbuf);gl.bufferData(gl.ARRAY_BUFFER,pd.byteLength,gl.DYNAMIC_DRAW);
+for(let i=1;i<5;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,IS*4,(i-1)*16);gl.vertexAttribDivisor(i,1)}gl.bindVertexArray(vao);
+function sparks(n,x,y,w){for(let i=0;i<n;i++)parts.push({k:0,x:x+rand(-w,w),y:y+rand(.04),vx:rand(-.4,.4),vy:rand(.3,1.5),t:0,l:rand(.5,2.3),h:rand(.0012,.0026),r:0,p:rand(9)})}
+const flake=(x,y)=>parts.push({k:2,x,y,vx:rand(-.1,.1),vy:.1,t:0,l:rand(2,4.5),w:rand(.004,.010),h:rand(.003,.007),r:rand(6),p:rand(9)});
+function stepParts(dt,t){
+  if(!isOut()&&Math.random()<dt*(1+Q*.22))sparks(1,0,rand(.12,.24),.2);
+  parts=parts.filter(p=>(p.t+=dt)<p.l&&p.y<1.58).slice(-MAXP);
+  const ws=parts.filter(p=>p.k===1);
+  for(const p of parts){const word=p.k===1,slow=[1,.27,.55,.45][p.k],up=slow*(.55+p.y*.75);p.vy+=(up-p.vy)*dt*2;
+    let ax=(Math.sin(p.y*13+p.p+t*2.1)+Math.sin(p.y*29-p.p*2+t))*(word?.07:.28)-p.x*(p.y>.6?2.6:word?.9:.4);
+    if(word)for(const o of ws)if(o!==p){const dx=p.x-o.x,dy=p.y-o.y,rx=(p.w+o.w)*2,ry=.078;if(Math.abs(dx)<rx&&Math.abs(dy)<ry){const f=1-Math.abs(dy)/ry;p.vy+=(dy>0||(dy===0&&p.p>o.p)?1:-.5)*f*dt*2.4;ax+=Math.sign(dx||1)*f*.12}}
+    p.vx+=(ax-p.vx)*dt*3;p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=word?(-p.r+.12*Math.sin(t*.9+p.p))*dt*1.5:p.k===2?dt*2*Math.sin(p.p*7):0;
+    const w=(p.y>.8?mix(.45,.14,ease(clamp((p.y-.8)/.32))):.45)-(word?Math.min(p.w*grow(p),.13):0);if(p.k<3)p.x=clamp(p.x,-w,w)}
+}
+const grow=p=>Math.min(mix(1,2.8,ease(clamp(p.t/1.8))),.15/p.w);
+function drawBits(room){ // room = smoke that has got out, drawn in front of everything
+  const some=parts.filter(p=>(p.k===3)===!!room),n0=Math.min(some.length,MAXP-1);let n=n0;
+  if(!room&&match.on){const m=match,b=clamp(m.t/16),dx=.082,dy=-.050,e=1-1.24*b;pd.set([m.x+dx*e,m.y+dy*e,dx,dy, // you feed it in as it burns back
+  .0021,3,b,0, .30,.20,.11,1, 0,0,0,0],n*IS);n++}
+  if(!n)return;
+  for(let i=0;i<n0;i++){const p=some[i],k=p.t/p.l;
+    if(p.k===3){const s=mix(.045,.21,Math.sqrt(k)),a=.17*p.g*Math.min(1,p.t*3)*(1-k)**1.5,b=.17+.017*Q;pd.set([p.x,p.y,Math.cos(p.r)*s,Math.sin(p.r)*s,s,4,p.p,0, b,b*.93,b*.87,a, 0,0,0,0],i*IS);continue}
+    if(p.k===1){const g=grow(p),f=Math.min(1,p.t*3)*Math.min(1,(1-k)*4),e=1.75*f;pd.set([p.x,p.y,Math.cos(p.r)*p.w*g,Math.sin(p.r)*p.w*g,p.h*g,1,p.p+T0*1.6,.006*g, e,e*mix(.45,.72,clamp(p.t)),e*mix(.08,.30,clamp(p.t)),f, ...p.box],i*IS)}
+    else if(p.k===2){const e=2.2*(1-k)**2;pd.set([p.x,p.y,Math.cos(p.r)*p.w,Math.sin(p.r)*p.w,p.h*(.35+.65*Math.abs(Math.sin(p.t*3+p.p))),2,p.p,0, e,e*.22,e*.03,1, 0,0,0,0],i*IS)}
+    else{const e=5*(1-k)**.7*Math.min(1,p.t*8),v=Math.hypot(p.vx,p.vy)||1,l=.0022+v*.009;pd.set([p.x,p.y,p.vx/v*l,p.vy/v*l,p.h,0,0,0, e,e*mix(.55,.16,k),e*.1*(1-k),0, 0,0,0,0],i*IS)}}
+  gl.bindVertexArray(pvao);into(hdr);gl.bindBuffer(gl.ARRAY_BUFFER,pbuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,pd,0,n*IS);use(P.bits,{uAt:atT,t:T0,...cam()});gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,22,n);gl.bindVertexArray(vao);
+}
+const cam=()=>({uCam:[OX,H-OY,S],uRes:[W,H]});
+
+// ============ one step of the fire ============
+let FK=1.20,FE=.22;                // fuel feed, tuned so mean flame height follows Heskestad from one log to six
+let first=0,spill=0,ex=1.1;           // where a cold start has got to, hot smoke escaping into the room, and how wide your eyes are open
+let T0=0,skew=0,poke=[0,0,0,0],view=0,tip=0,velMode=0; // velMode: 0 temperature, 1 velocity, 2 air through the opening
+const px=[1/VW,1/VH];
+// ============ chimney: 8 m of 14 by 9 inch brick flue. Hot gas inside it is lighter than the air outside, and that is what pulls ============
+const FH=8,FA=.081,FK2=5.2;       // height, area, pressure losses in velocity heads
+let VS2=FA/(.225*DEEP); // speed in the drawn flue for each m/s in the real one, so that the slab carries the same flow
+const flue={V:1.9,T:55,wall:60,m:.1,g:70}; // gas speed, mean gas and brick temperatures above the room, kg/s of air, gas entering
+function pull(dt,dtF){            // dt = seconds on the flue gas, dtF = seconds of burning (time-lapse warms the brick faster)
+  const f=flue;f.m=Math.max(.010,1.2*FA*Math.abs(f.V)*293/(293+f.T));f.g=Math.min(300,.7*(Q+Qp)/f.m);
+  f.wall+=(.8*f.g-f.wall)*(1-Math.exp(-dtF/420));
+  f.T+=(.35*f.g+.65*f.wall-f.T)*(1-Math.exp(-dtF*Math.max(Math.abs(f.V),.15)*.42/FH));
+  const lift=9.81*FH*f.T/(293+f.T);f.V=(f.V+dt*lift/FH)/(1+dt*.5*FK2*Math.abs(f.V)/FH);
+}
+function fluid(p,dt,src){
+  const V=p.vel,X=p.sca,O=p.air,uVf=flue.V*VS2;
+  draw(s1,P.adv,{uV:V.x,uX:X.x,dt});draw(s2,P.adv,{uV:V.x,uX:s1,dt:-dt});draw(X.y,P.sca,{uV:V.x,uX:X.x,uX1:s1,uX2:s2,uSrc:lsrc,uO:O.x,dt,t:T0,...woodU(),...src});X.swap();
+  draw(v1,P.adv,{uV:V.x,uX:V.x,dt});draw(v2,P.adv,{uV:V.x,uX:v1,dt:-dt});draw(V.y,P.mac,{uV:V.x,uX:V.x,uX1:v1,uX2:v2,dt});V.swap();
+  draw(cu,P.curl,{uV:V.x,px});
+  draw(V.y,P.force,{uV:V.x,uS:X.x,uC:cu,uO:O.x,uVf,px,dt,t:T0+src.uSeed*9,uPoke:poke});V.swap();
+  draw(dv,P.div,{uV:V.x,uS:X.x,uO:O.x,uVf,dt,px});
+  for(let i=0;i<24;i++){draw(p.pre.y,P.jac,{uP:p.pre.x,uD:dv,px});p.pre.swap()}
+  draw(V.y,P.grad,{uP:p.pre.x,uV:V.x,uVf,px});V.swap();draw(O.y,P.air,{uP:p.pre.x,uO:O.x,dt});O.swap();
+}
+function step(dt){
+  T0+=dt;skew=lapse>1?skew+dt*(lapse-1):Math.abs(skew%43200)<1?0:skew%43200*Math.exp(-dt*3);Q=burnWood(dt*lapse);pull(dt,dt*lapse);hand(dt);stepPile(dt);project();stepPaper(dt);stepParts(dt,T0);ex=mix(ex,3.1/(1+(Q+Qp)*.8)+1.46/(1+(Q+Qp)/11),1-Math.exp(-dt/1.2));
+  if(Math.random()<dt*Math.min(30,(spill-.04)*60)){const x=rand(-.3,.3);parts.push({k:3,x,y:.46+.34*Math.sqrt(1-(x/.45)**2)-.01,vx:0,vy:.1,t:0,l:rand(3,5),r:rand(6),p:rand(9),g:Math.min(1,.35+spill)})}
+  if(pap.on){bindTex(burnT);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,CW,CH,0,gl.RGBA,gl.UNSIGNED_BYTE,pap.px)}
+  into(lsrc);gl.clear(gl.COLOR_BUFFER_BIT);if(pap.on&&pap.t>=1.7)drawSheet(lsrc,P.lsrc,{uSim:1});
+  const f=FK*Math.pow(clamp(Q/12,.02,4),FE),mt=[match.x,match.y];
+  fluid(back,dt,{uSeed:0,uCut:.30,uF:.56*f,uLet:.38,uMt:[0,0,0]});if(two)fluid(front,dt,{uSeed:3.7,uCut:.49,uF:.46*f,uLet:.68,uMt:[mt[0],mt[1],match.on?.62*Math.min(1,match.t*4)*clamp((16-match.t)/1.5):0]});poke=[0,0,0,0];
+}
+function render(){
+  draw(visA,P.vis,{uX:back.sca.x});mips(visA.t);draw(visB,P.vis,{uX:front.sca.x});mips(visB.t);
+  const planes={uS:visA,uS2:visB,uVa:back.vel.x,uVb:front.vel.x},flying=pap.on&&pap.t<1.7,c=cam(),d=new Date(Date.now()+skew*1000),m=d.getMinutes()+d.getSeconds()/60;
+  draw(glow,P.glow,planes);mips(glow.t);
+  const lay={uG:glow,...woodU(),t:T0,uBed:bed,uPile:pile,...c};draw(hdr,P.in,{...lay,uS:visA});draw(hdr,P.wood,lay);if(logs.some(l=>l.k>1))draw(hdr,P.tind,lay);
+  blend(true);
+  if(view)draw(hdr,P.cut,{...planes,uSrc:lsrc,...woodU(),uView:view,uVel:velMode,uOa:back.air.x,uOb:front.air.x,uTip:tip,...c});
+  if(pap.on&&!flying)drawSheet(hdr,P.let,{uSim:0});
+  draw(hdr,P.front,{uS2:visB,uG:glow,uView:view,...c});
+  drawBits();
+  draw(hdr,P.scene,{uA:albT,uH:hgtT,uG:glow,t:T0,uView:view,uBed:bed,uCd:CD,uClk:[(d.getHours()%12+m/60)*Math.PI/6,m*Math.PI/30,d.getSeconds()*Math.PI/30],...c});
+  if(!view)drawBits(true);
+  if(flying)drawSheet(hdr,P.let,{uSim:0,uView:0});
+  blend(false);
+  draw(b1.x,P.dn,{uT:hdr,px:[1/W,1/H],th:.6});draw(b1.y,P.blur,{uT:b1.x,px:[1/b1.x.w,0]});draw(b1.x,P.blur,{uT:b1.y,px:[0,1/b1.x.h]});
+  draw(b2.x,P.dn,{uT:b1.x,px:[1/b1.x.w,1/b1.x.h],th:0});for(let i=0;i<2;i++){draw(b2.y,P.blur,{uT:b2.x,px:[1/b2.x.w,0]});draw(b2.x,P.blur,{uT:b2.y,px:[0,1/b2.x.h]})}
+  draw(null,P.out,{uT:hdr,uB:b1.x,uB2:b2.x,t:T0,uView:view,uEx:ex});
+}
+
+// ============ instruments ============
+const pb=gl.createBuffer(),pr=new Uint8Array(PW*PH*4),prob=new Float32Array(PH);let seen=0,fence=null,hist=[],mouse=null;
+gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pb);gl.bufferData(gl.PIXEL_PACK_BUFFER,pr.length,gl.STREAM_READ);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+function measure(){
+  if(!fence){draw(probe,P.probe,{uS:visA,uS2:visB,uVa:back.vel.x,uVb:front.vel.x,uOa:back.air.x,uOb:front.air.x});gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pb);gl.readPixels(0,0,PW,PH,gl.RGBA,gl.UNSIGNED_BYTE,0);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();return}
+  const s=gl.clientWaitSync(fence,0,0);if(s===gl.TIMEOUT_EXPIRED)return;gl.deleteSync(fence);fence=null;
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pb);gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,pr);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+  // flame height by the usual rule: the level that has flame in it half the time
+  const rate=Math.max(.012,1/++seen); // a plain average at first, then a rolling one
+  for(let y=0;y<PH;y++){let m=0;for(let x=0;x<PW;x++)m=Math.max(m,pr[(y*PW+x)*4+1]);prob[y]+=((m>40?1:0)-prob[y])*rate}
+  let out=0;for(let i=0;i<PW*PH;i++)out+=Math.max(0,.494-pr[i*4+3]/255)*pr[i*4]/255;spill=mix(spill,out*2.4/DEEP*(DW*DH/PW/PH)*10,.08);
+  if(first===1&&Q>1.5&&spill>.12){first=2;say('The chimney is still cold, so some of the smoke is coming into the room. It will clear as the flue warms up.')}
+  else if(first===2&&flue.T>22&&spill<.08){first=3;say('That is the chimney drawing properly now.')}
+  else if(first===3&&logs.some(l=>l.k===LOG&&l.Q>1.5)){first=4;say(tally(LOG)>1?'The logs have caught. No more kindling needed now.':'The log has caught. Give it company before the kindling burns out: one log on its own will not last.')}
+  let y=PH-1;while(y>0&&prob[y]<.5)y--;tip=mix(tip,y?(y+1)/PH*DH:0,Math.max(.1,rate*3>1?1:rate*3));
+}
+// measured from the burning surfaces, not from the floor, so a taller pile is not mistaken for a taller flame
+const flameL=()=>{let a=0,b=0;for(const l of logs)for(let i=0;i<l.n;i++){const[,y,z]=spot(l,i),q=l.q[i]*l.K.pk;a+=q*(y+KZ*z+l.r[i]);b+=q}return Math.max(0,tip-(b?a/b:.1))};
+const pc=$('plot'),put=(i,s)=>{$(i).textContent=s};
+const scale=()=>{for(const e of document.querySelectorAll('#bar span'))e.remove();for(let i=0;i<=6;i++){const e=document.createElement('span');e.style.top=100-i*100/6+'%';e.textContent=velMode>1?i%3?'':['1 m/s out','0','1 m/s in'][i/3]:velMode?i+(i===6?' m/s':''):20+i*150+(i===6?' °C':'');$('bar').append(e)}$('bar').className=velMode>1?'air':''};scale();
+function panel(){
+  const q=Q+Qp,D=.3;hist.push(q);if(hist.length>240)hist.shift();
+  $('stir').textContent=dying()?'Strike a match':'Stir it';
+  if(!cls.contains('eng'))return;
+  put('q',q.toFixed(1)+' kW');put('fh',flameL().toFixed(2)+' m');put('hk',Math.max(0,.235*q**.4-1.02*D).toFixed(2)+' m');put('wd',wood().toFixed(2)+' kg');
+  const F=flue;put('ai',Math.max(0,1.2*FA*F.V*293/(293+F.T)).toFixed(2)+' kg/s');put('fg',Math.round(20+F.T)+' °C');put('dr',(1.2*9.81*FH*F.T/(293+F.T)).toFixed(1).replace('-0.0','0.0')+' Pa');
+  const w=pc.width=pc.clientWidth*2,h=pc.height=pc.clientHeight*2,x=pc.getContext('2d'),mx=Math.max(20,Math.ceil(Math.max(...hist)/10)*10);x.font='26px Consolas,monospace';
+  for(const v of[0,mx/2,mx]){const Y=h-14-(h-32)*v/mx;x.strokeStyle='#444';x.beginPath();x.moveTo(56,Y);x.lineTo(w,Y);x.stroke();x.fillStyle='#fff';x.textAlign='right';x.fillText(v,46,Y+8)}
+  x.textAlign='left';x.fillText(lapse>1?'kW, last hour':'kW, last 2 min',66,h-24);x.strokeStyle='#f33';x.lineWidth=4;x.beginPath();hist.forEach((v,i)=>x.lineTo(56+(w-56)*(i+240-hist.length)/239,h-14-(h-32)*v/mx));x.stroke();
+  const tc=$('tc');tc.style.display='none';if(!mouse)return;
+  const wx=(mouse[0]*DPR-OX)/S,wy=(OY-mouse[1]*DPR)/S,ix=Math.floor((wx/DW+.5)*PW),iy=Math.floor(wy/DH*PH);if(ix<0||ix>=PW||iy<0||iy>=PH)return;
+  const at=(iy*PW+ix)*4;tc.style.display='block';tc.style.left=mouse[0]+14+'px';tc.style.top=mouse[1]-22+'px';const a=(pr[at+3]/255-.5)*2.4;tc.textContent=velMode>1?Math.abs(a)<.02?'no flow':Math.abs(a).toFixed(2)+' m/s '+(a>0?'in':'out'):velMode?(pr[at+2]/255*8).toFixed(1)+' m/s':Math.round(20+pr[at]/255*1.2*1100)+' °C';
+}
+setInterval(()=>{if(!paused&&!document.hidden)panel()},500);
+
+// ============ sound: roar, crackle and thumps, all made from noise ============
+let ac,out,fire,sound=false,struck=new Date().getHours();
+function noise(c,sec,kind){const b=c.createBuffer(1,c.sampleRate*sec,c.sampleRate),d=b.getChannelData(0);let y=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;if(kind==='brown'){y=(y+.02*w)/1.02;d[i]=y*3.5}else if(kind==='slow'){y+=(w-y)*.0011;d[i]=clamp(y*34,-1,1)}else d[i]=w}
+  const f=c.sampleRate*.25|0;for(let i=0;i<f;i++)d[i]=mix(d[d.length-f+i],d[i],i/f);return[b,(d.length-f)/c.sampleRate]} // cross-faded so the loop has no click
+function hearth(c,dest){
+  const wet=c.createConvolver(),wg=c.createGain(),bus=c.createGain(),ir=c.createBuffer(2,c.sampleRate*.5,c.sampleRate);for(let k=0;k<2;k++){const d=ir.getChannelData(k);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/c.sampleRate*13)}
+  wet.buffer=ir;wg.gain.value=.22;bus.connect(dest);bus.connect(wet).connect(wg).connect(dest);
+  const loop=([b,e])=>{const s=c.createBufferSource();s.buffer=b;s.loop=true;s.loopEnd=e;s.start(0,rand(2));return s};
+  const roar=c.createGain();roar.gain.value=.5;roar.connect(dest);
+  for(const[kind,type,f,g,wob]of[['brown','lowpass',190,.75,.45],['brown','bandpass',420,.40,.35],['white','bandpass',1500,.012,.010]]){const q=c.createBiquadFilter(),v=c.createGain(),m=c.createGain();q.type=type;q.frequency.value=f;q.Q.value=.6;v.gain.value=g;m.gain.value=wob;loop(noise(c,6,kind)).connect(q).connect(v).connect(roar);loop(noise(c,9,'slow')).connect(m).connect(v.gain)}
+  const white=noise(c,3,'white')[0];
+  return{roar,pop(t,f,len,g,type='bandpass'){const s=c.createBufferSource(),q=c.createBiquadFilter(),v=c.createGain();s.buffer=white;q.type=type;q.frequency.value=f;q.Q.value=type==='bandpass'?1.4:.7;v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g,t+.0008);v.gain.exponentialRampToValueAtTime(.0003,t+len);s.connect(q).connect(v).connect(bus);s.start(t,rand(2.5),len+.05)},
+    bell(t){for(const[r,g,l]of[[1,.10,2.6],[2.76,.05,1.3],[5.4,.022,.6]]){const s=c.createOscillator(),v=c.createGain();s.frequency.value=523*r;v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g,t+.004);v.gain.exponentialRampToValueAtTime(.0002,t+l);s.connect(v).connect(bus);s.start(t);s.stop(t+l+.05)}}};
+}
+// a stretch of crackle: mostly tiny ticks, sometimes a cluster, now and then a proper snap
+function crackle(h,t,span,q,snap){const n=span*(1.2+q*.38);let k=Math.floor(n)+(Math.random()<n%1?1:0);while(k--){const at=t+rand(span),r=Math.random();
+  if(r<.07){h.pop(at,rand(700,1800),rand(.05,.11),rand(.5,.9));h.pop(at+.001,rand(2500,5000),.012,.6);snap?.(at)}else if(r<.28)for(let i=0,b=at;i<rand(3,8);i++,b+=rand(.008,.05))h.pop(b,rand(1800,5500),rand(.006,.016),rand(.08,.3));else h.pop(at,rand(1200,6500),rand(.005,.02),rand(.05,.32)*rand())}}
+const live=()=>sound&&ac&&ac.state==='running';
+let thumped=0;const thump=(k=1)=>{if(!live()||ac.currentTime<thumped)return;const t=ac.currentTime;thumped=t+.12;fire.pop(t,mix(260,120,k),.22,1.3*k,'lowpass');for(let i=0;i<9*k;i++)fire.pop(t+rand(.45),rand(1500,4500),.02,rand(.1,.4)*k)};
+const crack=()=>{if(!live())return;const t=ac.currentTime;fire.pop(t,850,.09,1.1);fire.pop(t+.002,3400,.018,.8);for(let i=0;i<7;i++)fire.pop(t+.03+rand(.35),rand(1800,5200),.018,rand(.1,.4))};
+const tick=big=>{if(!live())return;const t=ac.currentTime;fire.pop(t,2600,big?.30:.18,big?.22:.10);if(big)fire.pop(t+.05,900,.45,.16,'lowpass')};
+let sched=0;setInterval(()=>{if(!live())return;const now=ac.currentTime;fire.roar.gain.setTargetAtTime(paused?0:.08+.5*Math.sqrt(clamp((Q+Qp)/20)),now,.6);
+  const h=new Date().getHours();if(h!==struck){struck=h;for(let i=0;i<(h%12||12);i++)fire.bell(now+.2+i*1.6)}
+  if(sched<now)sched=now;const end=now+1.3;if(end-sched<.25)return;if(!paused&&!isOut())crackle(fire,sched,end-sched,Q+Qp*1.5,at=>setTimeout(()=>sparks(6,rand(-.18,.18),sit()-.05,.02),(at-ac.currentTime)*1000));sched=end},250);
+
+// ============ controls ============
+let paused=false,warm=0;const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const resume=()=>{paused=false;$('play').hidden=true};
+$('play').onclick=resume;
+$('burn').onclick=burnLetter;
+const dying=()=>Q<.4&&bed<.12;
+const next=()=>!tally(PAPER)&&!tally(LIGHTER)?'Now some paper or a firelighter, or nothing will catch.':!tally(STICK)?'Kindling next. Paper alone will not light a log.':!tally(LOG)?'Put a log on top, then strike a match.':'That should go. Strike a match.';
+for(const b of document.querySelectorAll('[data-k]'))b.onclick=()=>{resume();const k=+b.dataset.k,ok=putOn(k,k===STICK?4:1);say(!ok?(k===LOG?'There is no room for another log yet. They take about an hour to burn through.':'That is plenty of that for now.'):dying()?next():k===LOG?'Log on. Give it a minute or two to catch.':'')};
+$('cold').onclick=()=>{resume();rake();first=1;say('Grate raked out and the chimney is cold. Lay some paper, then kindling, then a log on top, and strike a match.');panel()};
+$('stir').onclick=()=>{resume();
+  if(dying()){if(!logs.length&&!queue.length){say('Nothing in the grate to light. Start with some paper.');return}strike();say('Hold the match where you like by pointing at the grate, or leave it and it will find the paper.');return}
+  sparks(130*clamp(bed+Q/10,.1,1)|0,0,.14,.26);poke=[rand(-.1,.1),.18,rand(-1.2,1.2),2.2];shove();thump();say('')};
+$('fast').onclick=()=>{resume();lapse=lapse>1?1:30;hist=[];$('fast').setAttribute('aria-pressed',lapse>1);say(lapse>1?'An hour of burning now takes two minutes. The flames keep their normal speed.':'Back to real time.');panel()};
+$('snd').onclick=async()=>{sound=!sound;if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createGain();out.gain.value=0;const lim=ac.createDynamicsCompressor();lim.threshold.value=-8;lim.ratio.value=8;out.connect(lim).connect(ac.destination);fire=hearth(ac,out)}
+  try{await ac.resume()}catch(e){}out.gain.cancelScheduledValues(ac.currentTime);out.gain.setTargetAtTime(sound?1.2:0,ac.currentTime,.15);$('snd').setAttribute('aria-pressed',sound)};
+$('view').onclick=()=>{const e=cls.toggle('eng');$('view').setAttribute('aria-pressed',e);$('tc').style.display='none';layout();panel();if(paused){view=e?1:0;render()}};
+const slice=v=>{velMode=v;['sT','sV','sA'].forEach((b,i)=>$(b).setAttribute('aria-pressed',i===v));scale();if(paused)render()};['sT','sV','sA'].forEach((b,i)=>$(b).onclick=()=>slice(i));
+// just the fire: no controls, and it tends itself
+let idle,wasEng=false;
+const hush=()=>{$('hint').classList.add('on');cls.remove('idle');clearTimeout(idle);idle=setTimeout(()=>{$('hint').classList.remove('on');if(cls.contains('bare'))cls.add('idle')},3500)};
+function bare(on){if(on===cls.contains('bare'))return;if(on){wasEng=cls.contains('eng');cls.remove('eng');cls.add('bare');document.documentElement.requestFullscreen?.().catch(()=>{});resume();hush();cv.tabIndex=-1;cv.focus()}
+  else{cls.remove('bare','idle');cls.toggle('eng',wasEng);if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});$('bare').focus()}layout()}
+$('bare').onclick=()=>bare(true);
+addEventListener('keydown',e=>{if(e.key==='Escape')bare(false)});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)bare(false)});
+let fed=0;const tend=()=>{if(!cls.contains('bare')||T0<fed||queue.length||match.on)return;
+  if(dying()){if(tally(PAPER)||tally(LIGHTER)){strike();fed=T0+20}else{putOn(PAPER,3);putOn(STICK,8);if(!tally(LOG))putOn(LOG);fed=T0+7}}
+  else if(wood()<2.5&&Q>3){if(addLog())fed=T0+(lapse>1?5:60)}else if(logs.length>9&&!tally(STICK)){shove();thump();fed=T0+(lapse>1?8:120)}};
+let last=null;
+cv.onclick=()=>{if(cls.contains('bare'))bare(false)};
+cv.onpointermove=e=>{if(cls.contains('bare'))hush();mouse=[e.clientX,e.clientY];const p=[(e.clientX*DPR-OX)/S,(OY-e.clientY*DPR)/S];if(match.on&&Math.abs(p[0])<.46&&p[1]>0&&p[1]<.8){match.held=true;match.tx=p[0];match.ty=p[1]}else if(last)poke=[p[0],p[1],clamp((p[0]-last[0])*9,-1.6,1.6),clamp((p[1]-last[1])*9,-1.6,1.6)];last=p};
+cv.onpointerdown=cv.onpointermove;cv.onpointerleave=()=>{mouse=last=null;match.held=false};
+// a phone keyboard opening is not a reason to rebuild the room
+let rz;const relay=()=>{clearTimeout(rz);rz=setTimeout(()=>{if(document.activeElement===ta&&innerWidth===lastW)return;layout();if(paused)render()},120)};addEventListener('resize',relay);ta.addEventListener('blur',relay);
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;say('The graphics card let the fire go out. Reload the page to relight it.')});
+
+// ============ run ============
+inkPage('');layout();
+const DT=1/60;for(let i=0;i<120;i++)step(DT);
+let prev=performance.now(),acc=0,fc=0,ft=0;
+// the fire keeps burning while the tab is hidden: catch the wood up when you come back
+function away(sec){const had=wood(),q0=Q,was=!isOut();if(cls.contains('bare'))sec=Math.min(sec,60);for(let s=0;s<Math.min(sec,43200);s+=4){Q=burnWood(4,true);pull(.5,4);for(let i=0;i<30&&awake;i++)stepPile(DT,true,5)}
+  if(sec>300&&!pap.on&&was){const m=Math.round(sec/60),how=isOut()?'the fire has gone out':wood()<had*.7||Q<q0*.8?'the fire has burned down':'the fire is still going';say(`You were away ${m<90?m+' minutes':'about '+Math.round(m/60)+' hours'} and ${how}.`)}}
+function frame(now){
+  requestAnimationFrame(frame);const raw=(now-prev)/1000,el=Math.min(.05,raw);prev=now;if(paused||gl.isContextLost())return;
+  if(raw>2)away(raw);
+  // ease off on slower graphics, but not when the browser itself is throttling a background window
+  if(raw<.12&&document.hasFocus()){if(++fc>40)ft+=raw;if(fc===130){if(ft/90>1/45){if(qual>.62){qual*=.8;layout()}else if(two){two=false;for(const T of[front.sca.x,front.sca.y]){into(T);gl.clear(gl.COLOR_BUFFER_BIT)}}}fc=0;ft=0}}
+  acc+=el;let n=0;while(acc>=DT*.98&&n<3){step(DT);acc-=DT;n++}if(n===3)acc=0;
+  view=clamp(view+(cls.contains('eng')?1:-1)*el*2.5);
+  if(n){tend();render();measure()}
+  if(calm&&!warm++){paused=true;$('play').hidden=false}
+}
+requestAnimationFrame(frame);
+document.fonts?.load('30px "La Belle Aurore"').catch(()=>{});
+if($('say').textContent.startsWith('Laying'))say('');
+/*TEST*/
+})();
+// keep an unburnt draft if a new version of the page loads; nothing is stored
+window.claude?.hot?.snapshot(()=>({draft:ta.value}));
+window.claude?.hot?.ready?.(d=>{if(typeof d?.draft==='string')ta.value=d.draft});
+}
+</script>
+</body>
+</html>
